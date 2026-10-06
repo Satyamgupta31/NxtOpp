@@ -1,0 +1,201 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String   @id @default(uuid())
+  name         String
+  email        String   @unique
+  passwordHash String
+  role         String   @default("USER") // USER, AMBASSADOR, ADMIN
+  status       String   @default("ACTIVE") // ACTIVE, SUSPENDED, PENDING_AMBASSADOR
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  profile           Profile?
+  submissions       DiscoveryPost[]
+  verifications     Verification[]
+  reviews           SubmissionReview[]
+  updateSuggestions UpdateSuggestion[] @relation("UserUpdateSuggestions")
+  reviewedUpdates   UpdateSuggestion[] @relation("ReviewerUpdateSuggestions")
+  reports           Report[]           @relation("UserReports")
+  resolvedReports   Report[]           @relation("ResolverReports")
+  savedPosts        SavedPost[]
+  notifications     Notification[]
+  auditLogs         AuditLog[]
+}
+
+model Profile {
+  id              String       @id @default(uuid())
+  userId          String       @unique
+  user            User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  institutionId   String?
+  institution     Institution? @relation(fields: [institutionId], references: [id])
+  degree          String?
+  department      String?
+  academicYear    String?
+  location        String?
+  skills          String       @default("[]") // JSON string array
+  interests       String       @default("[]") // JSON string array
+  careerInterests String       @default("[]") // JSON string array
+  bio             String?
+  avatarUrl       String?
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+}
+
+model Institution {
+  id        String    @id @default(uuid())
+  name      String    @unique
+  domain    String?
+  location  String?
+  status    String    @default("ACTIVE")
+  createdAt DateTime  @default(now())
+  profiles  Profile[]
+}
+
+model Category {
+  id          String          @id @default(uuid())
+  name        String          @unique
+  slug        String          @unique
+  icon        String?
+  description String?
+  posts       DiscoveryPost[]
+}
+
+model DiscoveryPost {
+  id            String    @id @default(uuid())
+  title         String
+  type          String // INTERNSHIP, HACKATHON, SCHOLARSHIP, etc.
+  description   String
+  organizer     String
+  sourceUrl     String
+  sourceType    String?
+  location      String?
+  mode          String    @default("ONLINE") // ONLINE, IN_PERSON, HYBRID
+  deadline      DateTime?
+  eventDate     DateTime?
+  eligibility   String?
+  tags          String    @default("[]") // JSON string array
+  imageUrl      String?
+  categoryId    String?
+  category      Category? @relation(fields: [categoryId], references: [id])
+  status        String    @default("PENDING_REVIEW") // DRAFT, PENDING_REVIEW, APPROVED, REJECTED, CHANGES_REQUESTED, EXPIRED, ARCHIVED, FLAGGED
+  submittedById String
+  submittedBy   User      @relation(fields: [submittedById], references: [id])
+  isFeatured    Boolean   @default(false)
+  publishedAt   DateTime?
+  expiresAt     DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  verification      Verification?
+  reviews           SubmissionReview[]
+  savedBy           SavedPost[]
+  updateSuggestions UpdateSuggestion[]
+  reports           Report[]
+
+  @@index([status])
+  @@index([type])
+  @@index([deadline])
+}
+
+model Verification {
+  id            String        @id @default(uuid())
+  postId        String        @unique
+  post          DiscoveryPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  ambassadorId  String
+  ambassador    User          @relation(fields: [ambassadorId], references: [id])
+  status        String        @default("APPROVED")
+  notes         String?
+  checklist     String? // JSON string
+  verifiedAt    DateTime      @default(now())
+  lastCheckedAt DateTime      @default(now())
+}
+
+model SubmissionReview {
+  id         String        @id @default(uuid())
+  postId     String
+  post       DiscoveryPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  reviewerId String
+  reviewer   User          @relation(fields: [reviewerId], references: [id])
+  action     String // APPROVE, REJECT, REQUEST_CHANGES, ADMIN_OVERRIDE
+  comments   String?
+  createdAt  DateTime      @default(now())
+}
+
+model UpdateSuggestion {
+  id              String        @id @default(uuid())
+  postId          String
+  post            DiscoveryPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  submittedById   String
+  submittedBy     User          @relation("UserUpdateSuggestions", fields: [submittedById], references: [id])
+  type            String // DEADLINE_CHANGED, REGISTRATION_CLOSED, etc.
+  description     String
+  proposedChanges String? // JSON string
+  status          String        @default("PENDING") // PENDING, APPROVED, REJECTED
+  reviewedById    String?
+  reviewedBy      User?         @relation("ReviewerUpdateSuggestions", fields: [reviewedById], references: [id])
+  reviewedAt      DateTime?
+  createdAt       DateTime      @default(now())
+}
+
+model Report {
+  id           String        @id @default(uuid())
+  postId       String
+  post         DiscoveryPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  reportedById String
+  reportedBy   User          @relation("UserReports", fields: [reportedById], references: [id])
+  reason       String // INCORRECT_INFO, SUSPICIOUS_MISLEADING, etc.
+  description  String
+  status       String        @default("PENDING") // PENDING, RESOLVED, DISMISSED
+  resolvedById String?
+  resolvedBy   User?         @relation("ResolverReports", fields: [resolvedById], references: [id])
+  resolvedAt   DateTime?
+  createdAt    DateTime      @default(now())
+}
+
+model SavedPost {
+  id        String        @id @default(uuid())
+  userId    String
+  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  postId    String
+  post      DiscoveryPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  createdAt DateTime      @default(now())
+
+  @@unique([userId, postId])
+}
+
+model Notification {
+  id        String    @id @default(uuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type      String // SUBMISSION_APPROVED, SUBMISSION_REJECTED, etc.
+  title     String
+  message   String
+  link      String?
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId, readAt])
+}
+
+model AuditLog {
+  id         String   @id @default(uuid())
+  actorId    String?
+  actor      User?    @relation(fields: [actorId], references: [id], onDelete: SetNull)
+  action     String
+  entityType String
+  entityId   String
+  metadata   String? // JSON string
+  createdAt  DateTime @default(now())
+
+  @@index([action])
+  @@index([entityType, entityId])
+}
+
