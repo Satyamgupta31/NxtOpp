@@ -1,0 +1,33 @@
+{
+  "name": "nxtopp-monorepo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Community-Powered Academic & Career Discovery Platform",
+  "workspaces": [
+    "packages/*",
+    "services/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "npm run dev --workspaces --if-present",
+    "dev:api": "npm run dev --workspace=@nxtopp/api",
+    "dev:web": "npm run dev --workspace=@nxtopp/web",
+    "dev:mobile": "npm run start --workspace=@nxtopp/mobile",
+    "build": "npm run build --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "lint": "npm run lint --workspaces --if-present",
+    "db:generate": "npm run db:generate --workspace=@nxtopp/api",
+    "db:migrate": "npm run db:migrate --workspace=@nxtopp/api",
+    "db:seed": "npm run db:seed --workspace=@nxtopp/api"
+  },
+  "devDependencies": {
+    "@types/node": "^20.14.0",
+    "prettier": "^3.3.0",
+    "typescript": "^5.4.5"
+  },
+  "overrides": {
+    "react-native": "0.74.5",
+    "metro": "0.80.12",
+    "metro-config": "0.80.12"
+  }
+}
