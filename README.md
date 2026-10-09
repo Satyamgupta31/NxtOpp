@@ -89,9 +89,18 @@ For immediate testing, run `npm run db:seed` to populate the following accounts:
 npm install
 ```
 
-### 3. Setup Database (Prisma + SQLite / PostgreSQL)
+### 3. Configure API Secrets
+Copy `.env.example` to `.env`, then set `DATABASE_URL`, `JWT_ACCESS_SECRET`, and
+`JWT_REFRESH_SECRET`. Both JWT secrets are required and must be at least 32
+characters. Generate each value outside version control, for example:
+
 ```bash
-# Generate Prisma Client & push schema
+node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"
+```
+
+### 4. Setup Database (Prisma + SQLite / PostgreSQL)
+```bash
+# Generate Prisma Client and create/apply a development migration
 npm run db:generate
 npm run db:migrate
 
@@ -99,15 +108,22 @@ npm run db:migrate
 npm run db:seed
 ```
 
-### 4. Run Automated Test Suite
+Deploy the checked-in migrations in production with `npm run db:deploy`. Do not
+use `prisma db push` as a production migration mechanism.
+
+### 5. Run Automated Test Suite
 ```bash
 npm run test --workspace=@nxtopp/api
 ```
 
-### 5. Start Development Servers
+### 6. Start Development Servers
 ```bash
 # Start Backend API (http://localhost:4000)
 npm run dev:api
+
+# Optional for local development: the web app defaults to http://localhost:4000.
+# Required in production: configure NXTOPP_API_ORIGIN in the web deployment
+# environment (for example, https://api.example.com).
 
 # Start Web Portal (http://localhost:3000)
 npm run dev:web

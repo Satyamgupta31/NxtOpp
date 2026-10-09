@@ -43,3 +43,7 @@ Thumbs.db
 # Coverage directory used by tools like istanbul
 coverage/
 *.lcov
+
+# Local React Native CLI scaffold used during migration
+.rn-cli-scaffold/
+.rn-cli-init.log
