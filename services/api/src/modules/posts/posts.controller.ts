@@ -1,11 +1,17 @@
 import { Request, Response, NextFunction } from 'express';
+import { DiscoveryPostDto, PaginatedResponse } from '@nxtopp/shared';
 import { PostsService } from './posts.service';
 
 export class PostsController {
   static async getPosts(req: Request, res: Response, next: NextFunction) {
     try {
       const result = await PostsService.getPosts(req.query as any);
-      res.status(200).json(result);
+      const response: PaginatedResponse<DiscoveryPostDto> = {
+        success: true,
+        data: result.posts,
+        meta: result.meta
+      };
+      res.status(200).json(response);
     } catch (error) {
       next(error);
     }

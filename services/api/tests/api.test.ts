@@ -253,6 +253,88 @@ describe('NxtOpp Core API & Moderation Lifecycle Tests', () => {
       createdPostId = res.body.data.id;
     });
 
+    it('returns published discovery posts in the shared paginated response envelope', async () => {
+      const publishedPost = await prisma.discoveryPost.create({
+        data: {
+          title: 'Published API Contract Opportunity',
+          type: 'HACKATHON',
+          description: 'A published opportunity used to verify the public discovery response contract.',
+          organizer: 'NxtOpp Test Organization',
+          sourceUrl: 'https://example.com/published-api-contract',
+          mode: 'ONLINE',
+          status: PostStatus.APPROVED,
+          publishedAt: new Date(),
+          submittedById: userId,
+          categoryId
+        }
+      });
+
+      const res = await request(app).get('/api/v1/posts?page=1&limit=1');
+      expect(res.status).toBe(200);
+      expect(res.body).toMatchObject({
+        success: true,
+        meta: {
+          page: 1,
+          limit: 1,
+          total: 1,
+          totalPages: 1
+        }
+      });
+      expect(res.body.data).toHaveLength(1);
+      expect(res.body.data[0]).toMatchObject({
+        id: publishedPost.id,
+        title: 'Published API Contract Opportunity',
+        status: PostStatus.APPROVED
+      });
+    });
+
+    it('filters published discovery posts by categoryId', async () => {
+      const otherCategory = await prisma.category.create({
+        data: {
+          name: 'Design',
+          slug: 'design',
+          description: 'Design opportunities'
+        }
+      });
+      const otherCategoryPost = await prisma.discoveryPost.create({
+        data: {
+          title: 'Published Design Opportunity',
+          type: 'WORKSHOP',
+          description: 'A published opportunity assigned to a different category.',
+          organizer: 'NxtOpp Design Organization',
+          sourceUrl: 'https://example.com/published-design-opportunity',
+          mode: 'ONLINE',
+          status: PostStatus.APPROVED,
+          publishedAt: new Date(),
+          submittedById: userId,
+          categoryId: otherCategory.id
+        }
+      });
+
+      const matchingRes = await request(app).get(`/api/v1/posts?categoryId=${categoryId}`);
+      expect(matchingRes.status).toBe(200);
+      expect(matchingRes.body.success).toBe(true);
+      expect(matchingRes.body.meta.total).toBe(1);
+      expect(matchingRes.body.data[0].categoryId).toBe(categoryId);
+      expect(matchingRes.body.data.map((post: any) => post.id)).not.toContain(otherCategoryPost.id);
+
+      const nonMatchingRes = await request(app).get(`/api/v1/posts?categoryId=${otherCategory.id}`);
+      expect(nonMatchingRes.status).toBe(200);
+      expect(nonMatchingRes.body.success).toBe(true);
+      expect(nonMatchingRes.body.meta.total).toBe(1);
+      expect(nonMatchingRes.body.data).toMatchObject([{ id: otherCategoryPost.id, categoryId: otherCategory.id }]);
+    });
+
+    it('rejects malformed categoryId filters', async () => {
+      const res = await request(app).get('/api/v1/posts?categoryId=not-a-uuid');
+
+      expect(res.status).toBe(400);
+      expect(res.body).toMatchObject({
+        success: false,
+        error: { code: 'VALIDATION_ERROR' }
+      });
+    });
+
     it('Pending submission must NOT be visible on public GET /posts', async () => {
       const res = await request(app).get('/api/v1/posts');
       expect(res.status).toBe(200);

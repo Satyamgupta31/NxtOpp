@@ -2,6 +2,7 @@ import { prisma } from '../../lib/prisma';
 import { logAuditEvent } from '../../lib/audit';
 import { createNotification } from '../../lib/notifications';
 import { AppError } from '../../middleware/error';
+import { SessionService } from '../auth/session.service';
 import {
   UserRole,
   UserStatus,
@@ -107,6 +108,10 @@ export class AdminService {
       where: { id: userId },
       data: { status }
     });
+
+    if (status === UserStatus.SUSPENDED) {
+      await SessionService.revokeAll(userId);
+    }
 
     await logAuditEvent({
       actorId: adminId,

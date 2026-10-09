@@ -297,12 +297,7 @@ export class PostsService {
 
     if (query.type) where.type = query.type;
     if (query.mode) where.mode = query.mode;
-    if (query.category) {
-      where.OR = [
-        { categoryId: query.category },
-        { category: { slug: query.category } }
-      ];
-    }
+    if (query.categoryId) where.categoryId = query.categoryId;
 
     if (query.location) {
       where.location = { contains: query.location };
