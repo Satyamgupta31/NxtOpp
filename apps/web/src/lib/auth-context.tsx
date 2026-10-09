@@ -8,19 +8,11 @@ interface AuthContextType {
   isLoading: boolean;
   login: (credentials: any) => Promise<{ success: boolean; error?: string }>;
   register: (payload: any) => Promise<{ success: boolean; error?: string }>;
-  logout: () => void;
+  logout: () => Promise<void>;
   refreshUser: () => Promise<void>;
-  quickLogin: (preset: 'student' | 'ambassador_iitd' | 'ambassador_iitb' | 'admin') => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
-
-export const PRESET_ACCOUNTS = {
-  student: { email: 'aarav.student@nxtopp.org', password: 'Password123!', name: 'Aarav Verma (Student)' },
-  ambassador_iitd: { email: 'satyam.ambassador@nxtopp.org', password: 'Password123!', name: 'Satyam Sharma (IIT Delhi Ambassador)' },
-  ambassador_iitb: { email: 'priya.ambassador@nxtopp.org', password: 'Password123!', name: 'Priya Patel (IIT Bombay Ambassador)' },
-  admin: { email: 'admin@nxtopp.org', password: 'Password123!', name: 'Platform Administrator (Admin)' }
-};
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<UserDto | null>(null);
@@ -44,20 +36,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   useEffect(() => {
-    const cached = typeof window !== 'undefined' ? localStorage.getItem('nxtopp_cached_user') : null;
-    const token = typeof window !== 'undefined' ? localStorage.getItem('nxtopp_access_token') : null;
-    if (cached && token) {
-      try {
-        setUser(JSON.parse(cached));
-      } catch {
-        // Ignore
-      }
-    }
-    if (token) {
-      refreshUser();
-    } else {
-      setIsLoading(false);
-    }
+    refreshUser();
   }, []);
 
   const login = async (credentials: any) => {
@@ -88,21 +67,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
   };
 
-  const logout = () => {
-    ApiClient.clearTokens();
+  const logout = async () => {
+    await ApiClient.logout();
     setUser(null);
     if (typeof window !== 'undefined') {
       localStorage.removeItem('nxtopp_cached_user');
       window.location.href = '/';
-    }
-  };
-
-  const quickLogin = async (preset: 'student' | 'ambassador_iitd' | 'ambassador_iitb' | 'admin') => {
-    const account = PRESET_ACCOUNTS[preset];
-    if (account) {
-      setIsLoading(true);
-      await login({ email: account.email, password: account.password });
-      setIsLoading(false);
     }
   };
 
@@ -115,8 +85,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         login,
         register,
         logout,
-        refreshUser,
-        quickLogin
+        refreshUser
       }}
     >
       {children}

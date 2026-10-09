@@ -10,36 +10,43 @@ import {
   AuditLogDto
 } from '@nxtopp/shared';
 
-const API_BASE = typeof window !== 'undefined' ? '/api/v1' : 'http://localhost:4000/api/v1';
+const apiOrigin =
+  process.env.NXTOPP_API_ORIGIN ||
+  (process.env.NODE_ENV === 'production' ? undefined : 'http://localhost:4000');
+const isBrowser = typeof globalThis !== 'undefined' && typeof (globalThis as any).window !== 'undefined';
+const API_BASE =
+  isBrowser
+    ? '/api/v1'
+    : `${apiOrigin?.replace(/\/$/, '') || ''}/api/v1`;
+
+let accessToken: string | null = null;
+let refreshPromise: Promise<ApiResponse<AuthResponse>> | null = null;
 
 export class ApiClient {
-  private static getAccessToken(): string | null {
-    if (typeof window === 'undefined') return null;
-    return localStorage.getItem('nxtopp_access_token');
+  public static getAccessToken(): string | null {
+    return accessToken;
   }
 
-  public static setTokens(accessToken: string, refreshToken?: string) {
-    if (typeof window === 'undefined') return;
-    localStorage.setItem('nxtopp_access_token', accessToken);
-    if (refreshToken) {
-      localStorage.setItem('nxtopp_refresh_token', refreshToken);
-    }
+  public static setTokens(nextAccessToken: string, _refreshToken?: string) {
+    accessToken = nextAccessToken;
   }
 
   public static clearTokens() {
-    if (typeof window === 'undefined') return;
-    localStorage.removeItem('nxtopp_access_token');
-    localStorage.removeItem('nxtopp_refresh_token');
-    localStorage.removeItem('nxtopp_cached_user');
+    accessToken = null;
+    if (typeof (globalThis as any).localStorage !== 'undefined') {
+      (globalThis as any).localStorage.removeItem('nxtopp_cached_user');
+    }
   }
 
   public static async request<T = any>(
     path: string,
-    options: RequestInit = {}
+    options: RequestInit = {},
+    retried = false
   ): Promise<ApiResponse<T>> {
     const token = this.getAccessToken();
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
+      'X-NxtOpp-Client': 'web',
       ...(options.headers as Record<string, string>)
     };
 
@@ -50,10 +57,25 @@ export class ApiClient {
     try {
       const response = await fetch(`${API_BASE}${path}`, {
         ...options,
-        headers
+        headers,
+        credentials: 'same-origin'
       });
 
       const data = await response.json();
+
+      if (response.status === 401 && !retried && !path.startsWith('/auth/')) {
+        // Stale token check: if another concurrent request already refreshed the token
+        // while this request was in flight, retry immediately with the updated token.
+        const currentToken = this.getAccessToken();
+        if (token && currentToken && token !== currentToken) {
+          return this.request(path, options, true);
+        }
+
+        const refreshed = await this.refreshSession();
+        if (refreshed.success && refreshed.data) {
+          return this.request(path, options, true);
+        }
+      }
 
       if (!response.ok && !data.error) {
         return {
@@ -90,6 +112,69 @@ export class ApiClient {
       method: 'POST',
       body: JSON.stringify(payload)
     });
+  }
+
+  static async refreshSession(): Promise<ApiResponse<AuthResponse>> {
+    // Single-flight: if a refresh is already in-flight, return the shared promise
+    if (refreshPromise) {
+      return refreshPromise;
+    }
+
+    refreshPromise = (async () => {
+      try {
+        const response = await this.request<AuthResponse>(
+          '/auth/refresh',
+          {
+            method: 'POST',
+            body: JSON.stringify({})
+          },
+          true // Mark as retried so /auth/refresh cannot trigger recursive refresh
+        );
+
+        if (response.success && response.data) {
+          this.setTokens(response.data.accessToken);
+        } else {
+          // Refresh failed (invalid/expired/revoked session) -> clear client auth state
+          this.clearTokens();
+        }
+
+        return response;
+      } catch (error: any) {
+        this.clearTokens();
+        return {
+          success: false,
+          error: {
+            code: 'NETWORK_ERROR',
+            message: error.message || 'Unable to refresh session'
+          }
+        };
+      } finally {
+        refreshPromise = null;
+      }
+    })();
+
+    return refreshPromise;
+  }
+
+  static async logout(): Promise<ApiResponse<{ message: string }>> {
+    this.clearTokens();
+    return this.request<{ message: string }>(
+      '/auth/logout',
+      { method: 'POST', body: JSON.stringify({}) },
+      true
+    );
+  }
+
+  static async logoutAll(): Promise<ApiResponse<{ message: string }>> {
+    const token = this.getAccessToken();
+    this.clearTokens();
+    const headers: Record<string, string> = {};
+    if (token) headers['Authorization'] = `Bearer ${token}`;
+    return this.request<{ message: string }>(
+      '/auth/logout-all',
+      { method: 'POST', headers },
+      true
+    );
   }
 
   // --- Users & Profile API ---

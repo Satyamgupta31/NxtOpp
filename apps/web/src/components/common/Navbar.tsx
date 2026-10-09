@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
-import { useAuth, PRESET_ACCOUNTS } from '../../lib/auth-context';
+import { useAuth } from '../../lib/auth-context';
 import {
   Compass,
   PlusCircle,
@@ -22,11 +22,10 @@ import { NotificationDrawer } from './NotificationDrawer';
 
 export const Navbar: React.FC = () => {
   const router = useRouter();
-  const { user, role, logout, quickLogin } = useAuth();
+  const { user, role, logout } = useAuth();
   const [isNotifOpen, setIsNotifOpen] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
-  const [isSwitchMenuOpen, setIsSwitchMenuOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const fetchUnread = async () => {
@@ -64,57 +63,8 @@ export const Navbar: React.FC = () => {
             </span>
           </div>
 
-          {/* Quick Demo Switcher */}
-          <div className="flex items-center gap-2 relative">
-            <span className="text-slate-400 text-[11px]">Active Persona:</span>
-            <div className="relative">
-              <button
-                onClick={() => setIsSwitchMenuOpen(!isSwitchMenuOpen)}
-                className="flex items-center gap-1 px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-[11px] text-white font-medium border border-slate-700"
-              >
-                <span>{user ? `${user.name} (${user.role})` : 'Guest / Not Logged In'}</span>
-                <ChevronDown className="w-3 h-3 text-slate-400" />
-              </button>
-
-              {isSwitchMenuOpen && (
-                <div
-                  className="absolute right-0 mt-1 w-64 bg-white rounded-xl shadow-modal border border-slate-200 py-1.5 z-50 text-slate-800"
-                  onClick={() => setIsSwitchMenuOpen(false)}
-                >
-                  <div className="px-3 py-1 text-[11px] font-bold text-slate-400 uppercase tracking-wider">
-                    Switch Test Account
-                  </div>
-                  <button
-                    onClick={() => quickLogin('student')}
-                    className="w-full text-left px-3 py-2 text-xs hover:bg-slate-50 flex flex-col"
-                  >
-                    <span className="font-semibold text-slate-900">👨‍🎓 Student (Aarav Patel)</span>
-                    <span className="text-[11px] text-slate-500">Normal student contributor</span>
-                  </button>
-                  <button
-                    onClick={() => quickLogin('ambassador_iitd')}
-                    className="w-full text-left px-3 py-2 text-xs hover:bg-slate-50 flex flex-col border-t border-slate-100"
-                  >
-                    <span className="font-semibold text-blue-800">🛡️ Ambassador (Satyam - IIT Delhi)</span>
-                    <span className="text-[11px] text-slate-500">Can verify & moderate posts</span>
-                  </button>
-                  <button
-                    onClick={() => quickLogin('ambassador_iitb')}
-                    className="w-full text-left px-3 py-2 text-xs hover:bg-slate-50 flex flex-col border-t border-slate-100"
-                  >
-                    <span className="font-semibold text-blue-800">🛡️ Ambassador (Priya - IIT Bombay)</span>
-                    <span className="text-[11px] text-slate-500">Can verify & review updates</span>
-                  </button>
-                  <button
-                    onClick={() => quickLogin('admin')}
-                    className="w-full text-left px-3 py-2 text-xs hover:bg-slate-50 flex flex-col border-t border-slate-100"
-                  >
-                    <span className="font-semibold text-purple-900">👨‍💼 System Admin</span>
-                    <span className="text-[11px] text-slate-500">Full governance, logs & overrides</span>
-                  </button>
-                </div>
-              )}
-            </div>
+          <div className="text-slate-400 text-[11px]">
+            {user ? `Signed in as ${user.name} (${user.role})` : 'Guest'}
           </div>
         </div>
       </div>
@@ -305,16 +255,7 @@ export const Navbar: React.FC = () => {
                     </div>
                   )}
                 </div>
-              ) : (
-                <div className="flex items-center gap-2">
-                  <button
-                    onClick={() => quickLogin('student')}
-                    className="px-3.5 py-1.5 rounded-xl text-xs font-semibold text-slate-700 hover:bg-slate-100 transition-colors"
-                  >
-                    Quick Student Login
-                  </button>
-                </div>
-              )}
+              ) : null}
 
               {/* Mobile Menu Button */}
               <button

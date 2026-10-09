@@ -68,7 +68,7 @@ export default function SavedPage() {
             <DiscoveryCard
               key={post.id}
               post={post}
-              onSavedChange={() => fetchSaved()}
+              onBookmarkChange={() => fetchSaved()}
             />
           ))}
         </div>
