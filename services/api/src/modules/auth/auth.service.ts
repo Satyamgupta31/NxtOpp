@@ -1,9 +1,9 @@
 import bcrypt from 'bcryptjs';
 import { prisma } from '../../lib/prisma';
-import { signAccessToken, signRefreshToken, verifyRefreshToken } from '../../lib/jwt';
 import { logAuditEvent } from '../../lib/audit';
 import { AppError } from '../../middleware/error';
 import { UserRole, UserStatus, AuditAction, AuthResponse, UserDto } from '@nxtopp/shared';
+import { SessionService } from './session.service';
 
 function sanitizeUser(user: any): UserDto {
   return {
@@ -87,14 +87,15 @@ export class AuthService {
       metadata: { email: user.email, name: user.name, initialStatus }
     });
 
-    const tokenPayload = { userId: user.id, email: user.email, role: user.role as UserRole };
-    const accessToken = signAccessToken(tokenPayload);
-    const refreshToken = signRefreshToken(tokenPayload);
+    const session = await SessionService.create({
+      userId: user.id,
+      email: user.email,
+      role: user.role as UserRole
+    });
 
     return {
       user: sanitizeUser(user),
-      accessToken,
-      refreshToken
+      ...session
     };
   }
 
@@ -121,22 +122,24 @@ export class AuthService {
       throw new AppError(403, 'ACCOUNT_SUSPENDED', 'Your account has been suspended. Please contact support.');
     }
 
-    const tokenPayload = { userId: user.id, email: user.email, role: user.role as UserRole };
-    const accessToken = signAccessToken(tokenPayload);
-    const refreshToken = signRefreshToken(tokenPayload);
+    await SessionService.cleanupExpired(user.id);
+    const session = await SessionService.create({
+      userId: user.id,
+      email: user.email,
+      role: user.role as UserRole
+    });
 
     return {
       user: sanitizeUser(user),
-      accessToken,
-      refreshToken
+      ...session
     };
   }
 
   static async refreshToken(refreshTokenString: string): Promise<AuthResponse> {
     try {
-      const decoded = verifyRefreshToken(refreshTokenString);
+      const session = await SessionService.rotate(refreshTokenString);
       const user = await prisma.user.findUnique({
-        where: { id: decoded.userId },
+        where: { id: session.payload.userId },
         include: {
           profile: {
             include: { institution: true }
@@ -145,20 +148,26 @@ export class AuthService {
       });
 
       if (!user || user.status === UserStatus.SUSPENDED) {
+        await SessionService.revokeAll(session.payload.userId);
         throw new AppError(401, 'UNAUTHORIZED', 'Invalid session. Please login again.');
       }
 
-      const tokenPayload = { userId: user.id, email: user.email, role: user.role as UserRole };
-      const newAccessToken = signAccessToken(tokenPayload);
-      const newRefreshToken = signRefreshToken(tokenPayload);
-
       return {
         user: sanitizeUser(user),
-        accessToken: newAccessToken,
-        refreshToken: newRefreshToken
+        accessToken: session.accessToken,
+        refreshToken: session.refreshToken
       };
-    } catch {
+    } catch (error) {
+      if (error instanceof AppError) throw error;
       throw new AppError(401, 'INVALID_REFRESH_TOKEN', 'Refresh token expired or invalid');
     }
+  }
+
+  static async logout(refreshTokenString: string): Promise<void> {
+    await SessionService.revokeCurrent(refreshTokenString);
+  }
+
+  static async logoutAll(userId: string): Promise<void> {
+    await SessionService.revokeAll(userId);
   }
 }
