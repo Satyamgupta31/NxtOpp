@@ -18,5 +18,5 @@
     "**/*.ts",
     "**/*.tsx"
   ],
-  "extends": "expo/tsconfig.base"
+  "extends": "@react-native/typescript-config/tsconfig.json"
 }

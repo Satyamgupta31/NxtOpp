@@ -1,0 +1,5 @@
+rootProject.name = 'NxtOpp'
+// This app lives in an npm workspace, so CLI tooling is hoisted to the repository root.
+apply from: file("../../../node_modules/@react-native-community/cli-platform-android/native_modules.gradle"); applyNativeModulesSettingsGradle(settings)
+include ':app'
+includeBuild('../../../node_modules/@react-native/gradle-plugin')

@@ -1,26 +1,5 @@
 {
-  "expo": {
-    "name": "NxtOpp",
-    "slug": "nxtopp-mobile",
-    "version": "1.0.0",
-    "orientation": "portrait",
-    "icon": "./assets/icon.png",
-    "userInterfaceStyle": "light",
-    "splash": {
-      "backgroundColor": "#0A192F"
-    },
-    "ios": {
-      "supportsTablet": true
-    },
-    "android": {
-      "adaptiveIcon": {
-        "backgroundColor": "#0A192F"
-      },
-      "package": "org.nxtopp.app"
-    },
-    "web": {
-      "favicon": "./assets/favicon.png"
-    }
-  }
+  "name": "NxtOpp",
+  "displayName": "NxtOpp"
 }
 
