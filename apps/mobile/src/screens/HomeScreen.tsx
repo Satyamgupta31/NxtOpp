@@ -6,32 +6,40 @@ import {
   ScrollView,
   TextInput,
   TouchableOpacity,
-  ActivityIndicator,
   RefreshControl
 } from 'react-native';
-import { DiscoveryPostDto } from '@nxtopp/shared';
+import { CategoryDto, DiscoveryPostDto } from '@nxtopp/shared';
 import { MobileApi } from '../services/api';
 import { DiscoveryCard } from '../components/DiscoveryCard';
 import { colors } from '../theme/colors';
+import { StudentNavigation } from '../navigation/types';
+import { LoadingState } from '../components/ui';
 
 interface HomeScreenProps {
-  navigation: any;
+  navigation: StudentNavigation;
 }
 
 export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
   const [featured, setFeatured] = useState<DiscoveryPostDto[]>([]);
   const [recent, setRecent] = useState<DiscoveryPostDto[]>([]);
+  const [categories, setCategories] = useState<CategoryDto[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
 
   const loadData = async () => {
     try {
-      const res = await MobileApi.getPosts({ limit: 10 });
-      if (res.success && res.data) {
-        const posts = res.data;
+      const [postsRes, categoriesRes] = await Promise.all([
+        MobileApi.getPosts({ limit: 10 }),
+        MobileApi.getCategories()
+      ]);
+      if (postsRes.success && postsRes.data) {
+        const posts = postsRes.data;
         setFeatured(posts.filter((p: DiscoveryPostDto) => p.isFeatured));
         setRecent(posts);
+      }
+      if (categoriesRes.success && categoriesRes.data) {
+        setCategories(categoriesRes.data);
       }
     } catch (e) {
       console.error('Error loading home posts:', e);
@@ -84,29 +92,34 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
             onSubmitEditing={handleSearchSubmit}
             returnKeyType="search"
           />
-          <TouchableOpacity style={styles.searchBtn} onPress={handleSearchSubmit}>
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel="Search opportunities"
+            style={styles.searchBtn}
+            onPress={handleSearchSubmit}
+          >
             <Text style={styles.searchBtnText}>Search</Text>
           </TouchableOpacity>
         </View>
       </View>
 
       {loading ? (
-        <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color={colors.teal} />
-          <Text style={styles.loadingText}>Fetching verified opportunities...</Text>
-        </View>
+        <LoadingState label="Fetching verified opportunities" />
       ) : (
         <View style={styles.content}>
           {/* Quick Category Chips */}
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipsContainer}>
-            {['All', 'Fellowships', 'Hackathons', 'Research', 'Internships', 'Conferences'].map(
-              (cat, idx) => (
+            {[{ id: '', name: 'All' }, ...categories].map(
+              (category, idx) => (
                 <TouchableOpacity
-                  key={idx}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Filter by ${category.name}`}
+                  accessibilityState={{ selected: idx === 0 }}
+                  key={category.id || 'all'}
                   style={[styles.chip, idx === 0 && styles.chipActive]}
-                  onPress={() => navigation.navigate('Explore', { category: cat === 'All' ? '' : cat })}
+                  onPress={() => navigation.navigate('Explore', { categoryId: category.id })}
                 >
-                  <Text style={[styles.chipText, idx === 0 && styles.chipTextActive]}>{cat}</Text>
+                  <Text style={[styles.chipText, idx === 0 && styles.chipTextActive]}>{category.name}</Text>
                 </TouchableOpacity>
               )
             )}
@@ -156,7 +169,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F8FAFC'
+    backgroundColor: colors.background
   },
   header: {
     backgroundColor: colors.navy,

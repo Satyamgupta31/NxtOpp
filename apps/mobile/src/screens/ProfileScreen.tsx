@@ -4,27 +4,20 @@ import {
   Text,
   StyleSheet,
   ScrollView,
-  TouchableOpacity,
-  TextInput,
-  Alert,
-  ActivityIndicator
+  TouchableOpacity
 } from 'react-native';
 import { UserDto } from '@nxtopp/shared';
-import { MobileApi, setAuthToken } from '../services/api';
+import { MobileApi } from '../services/api';
 import { colors } from '../theme/colors';
+import { StudentNavigation } from '../navigation/types';
 
-export const ProfileScreen: React.FC = () => {
+export const ProfileScreen: React.FC<{ navigation: StudentNavigation; onLogout: () => Promise<void> }> = ({ navigation, onLogout }) => {
   const [user, setUser] = useState<UserDto | null>(null);
   const [loading, setLoading] = useState(true);
   const [degree, setDegree] = useState('');
   const [department, setDepartment] = useState('');
   const [bio, setBio] = useState('');
   const [skills, setSkills] = useState('');
-
-  // Demo Persona Switcher State
-  const [email, setEmail] = useState('aarav.student@nxtopp.org');
-  const [password, setPassword] = useState('Password123!');
-  const [loggingIn, setLoggingIn] = useState(false);
 
   const fetchProfile = async () => {
     try {
@@ -46,35 +39,8 @@ export const ProfileScreen: React.FC = () => {
   };
 
   useEffect(() => {
-    // Auto-login default persona for seamless evaluation
-    handleQuickLogin('aarav.student@nxtopp.org');
+    fetchProfile();
   }, []);
-
-  const handleQuickLogin = async (targetEmail: string) => {
-    setLoggingIn(true);
-    try {
-      const res = await MobileApi.login({
-        email: targetEmail,
-        password: 'Password123!'
-      });
-      if (res.success && res.data) {
-        setAuthToken(res.data.accessToken);
-        setUser(res.data.user);
-        if (res.data.user.profile) {
-          setDegree(res.data.user.profile.degree || '');
-          setDepartment(res.data.user.profile.department || '');
-          setBio(res.data.user.profile.bio || '');
-          setSkills(res.data.user.profile.skills?.join(', ') || '');
-        }
-        Alert.alert('Signed In', `Logged in as ${res.data.user.name} (${res.data.user.role})`);
-      }
-    } catch (e: any) {
-      console.log('Login attempt error:', e);
-    } finally {
-      setLoggingIn(false);
-      setLoading(false);
-    }
-  };
 
   return (
     <ScrollView style={styles.container}>
@@ -125,37 +91,18 @@ export const ProfileScreen: React.FC = () => {
         </View>
       )}
 
-      {/* Switch Persona Box */}
-      <View style={styles.switcherBox}>
-        <Text style={styles.switcherTitle}>⚡ Switch Demo Persona</Text>
-        <Text style={styles.switcherSub}>
-          Quickly switch accounts to test different roles on mobile:
-        </Text>
-
-        <TouchableOpacity
-          style={styles.personaBtn}
-          onPress={() => handleQuickLogin('aarav.student@nxtopp.org')}
-        >
-          <Text style={styles.personaBtnTitle}>👨‍🎓 Aarav Verma (Student)</Text>
-          <Text style={styles.personaBtnSub}>aarav.student@nxtopp.org</Text>
+      {user && (
+        <TouchableOpacity accessibilityRole="button" style={styles.contributionsButton} onPress={() => navigation.navigate('Contributions')}>
+          <Text style={styles.contributionsText}>My Contributions</Text>
         </TouchableOpacity>
+      )}
 
-        <TouchableOpacity
-          style={styles.personaBtn}
-          onPress={() => handleQuickLogin('satyam.ambassador@nxtopp.org')}
-        >
-          <Text style={styles.personaBtnTitle}>🛡️ Satyam Sharma (IITD Ambassador)</Text>
-          <Text style={styles.personaBtnSub}>satyam.ambassador@nxtopp.org</Text>
+      {user && (
+        <TouchableOpacity accessibilityRole="button" style={styles.logoutButton} onPress={onLogout}>
+          <Text style={styles.logoutText}>Log out</Text>
         </TouchableOpacity>
+      )}
 
-        <TouchableOpacity
-          style={styles.personaBtn}
-          onPress={() => handleQuickLogin('admin@nxtopp.org')}
-        >
-          <Text style={styles.personaBtnTitle}>⚙️ Platform Administrator</Text>
-          <Text style={styles.personaBtnSub}>admin@nxtopp.org</Text>
-        </TouchableOpacity>
-      </View>
     </ScrollView>
   );
 };
@@ -261,6 +208,34 @@ const styles = StyleSheet.create({
   },
   notLoggedInText: {
     color: colors.slate
+  },
+  logoutButton: {
+    marginHorizontal: 16,
+    marginBottom: 32,
+    minHeight: 48,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#FDA4AF',
+    backgroundColor: '#FFF1F2',
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  contributionsButton: {
+    marginHorizontal: 16,
+    marginBottom: 12,
+    minHeight: 48,
+    borderRadius: 8,
+    backgroundColor: colors.navy,
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  contributionsText: {
+    color: colors.white,
+    fontWeight: '700'
+  },
+  logoutText: {
+    color: '#BE123C',
+    fontWeight: '700'
   },
   switcherBox: {
     backgroundColor: colors.white,

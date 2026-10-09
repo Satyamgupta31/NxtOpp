@@ -5,6 +5,7 @@ import {
   StyleSheet,
   ScrollView,
   TouchableOpacity,
+  BackHandler,
   ActivityIndicator,
   RefreshControl,
   Alert,
@@ -14,9 +15,10 @@ import { DiscoveryPostDto, PostStatus } from '@nxtopp/shared';
 import { MobileApi } from '../services/api';
 import { colors } from '../theme/colors';
 import { format } from 'date-fns';
+import { StudentNavigation } from '../navigation/types';
 
 interface ContributionsScreenProps {
-  navigation: any;
+  navigation: StudentNavigation;
 }
 
 export const ContributionsScreen: React.FC<ContributionsScreenProps> = ({ navigation }) => {
@@ -43,6 +45,15 @@ export const ContributionsScreen: React.FC<ContributionsScreenProps> = ({ naviga
   useEffect(() => {
     fetchSubmissions();
   }, []);
+
+  useEffect(() => {
+    if (!editingPost) return undefined;
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      setEditingPost(null);
+      return true;
+    });
+    return () => subscription.remove();
+  }, [editingPost]);
 
   const handleResubmit = async () => {
     if (!editingPost || !editDesc.trim()) return;
@@ -88,6 +99,14 @@ export const ContributionsScreen: React.FC<ContributionsScreenProps> = ({ naviga
   return (
     <View style={styles.container}>
       <View style={styles.header}>
+        <TouchableOpacity
+          accessibilityRole="button"
+          accessibilityLabel="Back to previous screen"
+          style={styles.backButton}
+          onPress={() => navigation.goBack()}
+        >
+          <Text style={styles.backText}>‹ Back</Text>
+        </TouchableOpacity>
         <Text style={styles.headerTitle}>My Contributions</Text>
         <Text style={styles.headerSubtitle}>
           Track review progress of opportunities you have submitted.
@@ -192,6 +211,17 @@ const styles = StyleSheet.create({
     paddingTop: 48,
     paddingHorizontal: 20,
     paddingBottom: 24
+  },
+  backButton: {
+    minHeight: 44,
+    alignSelf: 'flex-start',
+    justifyContent: 'center',
+    marginBottom: 4
+  },
+  backText: {
+    color: '#CBD5E1',
+    fontSize: 14,
+    fontWeight: '700'
   },
   headerTitle: {
     fontSize: 22,

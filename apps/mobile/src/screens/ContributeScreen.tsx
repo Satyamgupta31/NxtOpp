@@ -11,9 +11,10 @@ import {
 } from 'react-native';
 import { MobileApi } from '../services/api';
 import { colors } from '../theme/colors';
+import { StudentNavigation } from '../navigation/types';
 
 interface ContributeScreenProps {
-  navigation: any;
+  navigation: StudentNavigation;
 }
 
 export const ContributeScreen: React.FC<ContributeScreenProps> = ({ navigation }) => {

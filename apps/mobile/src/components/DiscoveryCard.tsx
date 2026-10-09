@@ -1,7 +1,7 @@
 import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { DiscoveryPostDto } from '@nxtopp/shared';
-import { colors } from '../theme/colors';
+import { colors, controls, radii, spacing, typography } from '../theme/colors';
 import { VerifiedBadge } from './VerifiedBadge';
 import { format } from 'date-fns';
 
@@ -18,7 +18,13 @@ export const DiscoveryCard: React.FC<DiscoveryCardProps> = ({ post, onPress, onS
     : 'Ongoing / Rolling';
 
   return (
-    <TouchableOpacity style={styles.card} onPress={onPress} activeOpacity={0.85}>
+    <TouchableOpacity
+      accessibilityRole="button"
+      accessibilityLabel={`Open opportunity ${post.title}`}
+      style={styles.card}
+      onPress={onPress}
+      activeOpacity={0.85}
+    >
       <View style={styles.header}>
         <View style={styles.badgeGroup}>
           <View style={styles.typeBadge}>
@@ -54,7 +60,13 @@ export const DiscoveryCard: React.FC<DiscoveryCardProps> = ({ post, onPress, onS
         </View>
 
         {onSave && (
-          <TouchableOpacity style={styles.saveBtn} onPress={onSave}>
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel={isSaved ? `Remove ${post.title} from saved` : `Save ${post.title}`}
+            accessibilityState={{ selected: Boolean(isSaved) }}
+            style={styles.saveBtn}
+            onPress={onSave}
+          >
             <Text style={[styles.saveIcon, isSaved && styles.saveIconActive]}>
               {isSaved ? '★ Saved' : '☆ Save'}
             </Text>
@@ -67,9 +79,9 @@ export const DiscoveryCard: React.FC<DiscoveryCardProps> = ({ post, onPress, onS
 
 const styles = StyleSheet.create({
   card: {
-    backgroundColor: colors.cardBg,
-    borderRadius: 12,
-    padding: 16,
+    backgroundColor: colors.surface,
+    borderRadius: radii.lg,
+    padding: spacing.md,
     marginBottom: 12,
     borderWidth: 1,
     borderColor: colors.border,
@@ -90,7 +102,7 @@ const styles = StyleSheet.create({
     gap: 6
   },
   typeBadge: {
-    backgroundColor: '#EFF6FF',
+    backgroundColor: colors.infoSurface,
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 6
@@ -102,7 +114,7 @@ const styles = StyleSheet.create({
     textTransform: 'uppercase'
   },
   modeBadge: {
-    backgroundColor: '#F3F4F6',
+    backgroundColor: colors.slateLight,
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 6
@@ -113,14 +125,13 @@ const styles = StyleSheet.create({
     fontWeight: '600'
   },
   title: {
-    fontSize: 16,
-    fontWeight: '700',
+    ...typography.cardTitle,
     color: colors.textPrimary,
     lineHeight: 22,
     marginBottom: 4
   },
   organizer: {
-    fontSize: 13,
+    ...typography.body,
     fontWeight: '600',
     color: colors.teal,
     marginBottom: 8
@@ -154,8 +165,11 @@ const styles = StyleSheet.create({
     color: colors.textPrimary
   },
   saveBtn: {
-    paddingHorizontal: 8,
-    paddingVertical: 4
+    minWidth: controls.minTouchTarget,
+    minHeight: controls.minTouchTarget,
+    paddingHorizontal: spacing.sm,
+    justifyContent: 'center',
+    alignItems: 'center'
   },
   saveIcon: {
     fontSize: 12,

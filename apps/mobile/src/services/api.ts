@@ -1,10 +1,13 @@
 import { Platform } from 'react-native';
-import { ApiResponse, DiscoveryPostDto, UserDto } from '@nxtopp/shared';
+import { ApiResponse, CategoryDto, DiscoveryPostDto, PaginatedResponse, UserDto } from '@nxtopp/shared';
+import { clearStoredRefreshToken, storeRefreshToken } from './secureStorage';
 
 // Android emulator routes host localhost to 10.0.2.2
 const BASE_URL = Platform.OS === 'android' ? 'http://10.0.2.2:4000/api/v1' : 'http://localhost:4000/api/v1';
 
 let authToken: string | null = null;
+let refreshToken: string | null = null;
+let refreshPromise: Promise<ApiResponse<{ accessToken: string; refreshToken: string; user: UserDto }>> | null = null;
 
 export const setAuthToken = (token: string | null) => {
   authToken = token;
@@ -12,31 +15,160 @@ export const setAuthToken = (token: string | null) => {
 
 export const getAuthToken = () => authToken;
 
-async function request<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
+export const setRefreshToken = (token: string | null) => {
+  refreshToken = token;
+};
+
+export const getRefreshToken = () => refreshToken;
+
+export const setTokens = (nextAuthToken: string | null, nextRefreshToken: string | null = null) => {
+  authToken = nextAuthToken;
+  refreshToken = nextRefreshToken;
+};
+
+export const clearTokens = () => {
+  authToken = null;
+  refreshToken = null;
+};
+
+export const refreshSession = async (): Promise<ApiResponse<{ accessToken: string; refreshToken: string; user: UserDto }>> => {
+  if (refreshPromise) {
+    return refreshPromise;
+  }
+
+  if (!refreshToken) {
+    clearTokens();
+    return {
+      success: false,
+      error: {
+        code: 'UNAUTHORIZED',
+        message: 'No refresh token available'
+      }
+    };
+  }
+
+  refreshPromise = (async () => {
+    try {
+      const res = await request<ApiResponse<{ accessToken: string; refreshToken: string; user: UserDto }>>(
+        '/auth/refresh',
+        {
+          method: 'POST',
+          body: JSON.stringify({ refreshToken })
+        },
+        true // retried = true so /auth/refresh cannot trigger recursive refresh
+      );
+
+      if (res.success && res.data) {
+        setTokens(res.data.accessToken, res.data.refreshToken);
+        await storeRefreshToken(res.data.refreshToken);
+      } else {
+        clearTokens();
+        await clearStoredRefreshToken().catch(() => undefined);
+      }
+
+      return res;
+    } catch (error: any) {
+      clearTokens();
+      await clearStoredRefreshToken().catch(() => undefined);
+      return {
+        success: false,
+        error: {
+          code: 'NETWORK_ERROR',
+          message: error.message || 'Unable to refresh session'
+        }
+      };
+    } finally {
+      refreshPromise = null;
+    }
+  })();
+
+  return refreshPromise;
+};
+
+async function request<T>(endpoint: string, options: RequestInit = {}, retried = false): Promise<T> {
+  const token = authToken;
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
     ...(options.headers as Record<string, string>)
   };
 
-  if (authToken) {
-    headers['Authorization'] = `Bearer ${authToken}`;
+  if (token) {
+    headers['Authorization'] = `Bearer ${token}`;
   }
 
-  const res = await fetch(`${BASE_URL}${endpoint}`, {
-    ...options,
-    headers
-  });
+  try {
+    const res = await fetch(`${BASE_URL}${endpoint}`, {
+      ...options,
+      headers
+    });
 
-  const data = await res.json();
-  return data as T;
+    const data = await res.json();
+
+    if (res.status === 401 && !retried && !endpoint.startsWith('/auth/')) {
+      // Stale token check: if another concurrent request already refreshed the token
+      // while this was in flight, retry immediately with the updated token.
+      if (token && authToken && token !== authToken) {
+        return request<T>(endpoint, options, true);
+      }
+
+      if (refreshToken) {
+        const refreshed = await refreshSession();
+        if (refreshed.success && refreshed.data) {
+          return request<T>(endpoint, options, true);
+        }
+      } else {
+        clearTokens();
+      }
+    }
+
+    return data as T;
+  } catch (error: any) {
+    return {
+      success: false,
+      error: {
+        code: 'NETWORK_ERROR',
+        message: error.message || 'Network request failed'
+      }
+    } as T;
+  }
 }
 
 export const MobileApi = {
-  login: (credentials: any) =>
-    request<ApiResponse<{ accessToken: string; refreshToken: string; user: UserDto }>>('/auth/login', {
+  login: async (credentials: any) => {
+    const res = await request<ApiResponse<{ accessToken: string; refreshToken: string; user: UserDto }>>('/auth/login', {
       method: 'POST',
       body: JSON.stringify(credentials)
-    }),
+    });
+    if (res.success && res.data) {
+      setTokens(res.data.accessToken, res.data.refreshToken);
+    }
+    return res;
+  },
+
+  register: async (credentials: { name: string; email: string; password: string }) => {
+    const res = await request<ApiResponse<{ accessToken: string; refreshToken: string; user: UserDto }>>('/auth/register', {
+      method: 'POST',
+      body: JSON.stringify(credentials)
+    });
+    if (res.success && res.data) {
+      setTokens(res.data.accessToken, res.data.refreshToken);
+    }
+    return res;
+  },
+
+  refreshSession: () => refreshSession(),
+
+  logout: async () => {
+    const tokenToRevoke = refreshToken;
+    clearTokens();
+    if (tokenToRevoke) {
+      return request<ApiResponse<{ message: string }>>('/auth/logout', {
+        method: 'POST',
+        body: JSON.stringify({ refreshToken: tokenToRevoke })
+      }, true);
+    }
+    return { success: true, data: { message: 'Logged out successfully' } };
+  },
 
   getMe: () => request<ApiResponse<UserDto>>('/me'),
 
@@ -48,7 +180,7 @@ export const MobileApi = {
     if (params.type) query.append('type', params.type);
     if (params.categoryId) query.append('categoryId', params.categoryId);
     if (params.mode) query.append('mode', params.mode);
-    return request<ApiResponse<DiscoveryPostDto[]> & { meta?: any }>(`/posts?${query.toString()}`);
+    return request<PaginatedResponse<DiscoveryPostDto>>(`/posts?${query.toString()}`);
   },
 
   getPostById: (id: string) => request<ApiResponse<DiscoveryPostDto>>(`/posts/${id}`),
@@ -91,5 +223,5 @@ export const MobileApi = {
       body: JSON.stringify(payload)
     }),
 
-  getCategories: () => request<ApiResponse<any[]>>('/categories')
+  getCategories: () => request<ApiResponse<CategoryDto[]>>('/categories')
 };

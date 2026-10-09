@@ -1,6 +1,6 @@
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
-import { colors } from '../theme/colors';
+import { colors, radii, spacing, typography } from '../theme/colors';
 
 interface VerifiedBadgeProps {
   ambassadorName?: string;
@@ -22,28 +22,29 @@ const styles = StyleSheet.create({
   badge: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#ECFDF5',
+    backgroundColor: colors.successSurface,
     borderWidth: 1,
     borderColor: '#A7F3D0',
-    borderRadius: 6
+    borderRadius: radii.sm
   },
   badgeSm: {
-    paddingHorizontal: 8,
+    paddingHorizontal: spacing.sm,
     paddingVertical: 3
   },
   badgeMd: {
-    paddingHorizontal: 10,
+    paddingHorizontal: spacing.sm + 2,
     paddingVertical: 4
   },
   icon: {
     color: '#059669',
+    ...typography.badge,
     fontSize: 12,
     fontWeight: '700',
     marginRight: 4
   },
   text: {
     color: '#047857',
-    fontWeight: '600'
+    fontWeight: '700'
   },
   textSm: {
     fontSize: 11

@@ -5,6 +5,7 @@ import {
   StyleSheet,
   ScrollView,
   TouchableOpacity,
+  BackHandler,
   ActivityIndicator,
   Linking,
   Alert,
@@ -15,10 +16,11 @@ import { MobileApi } from '../services/api';
 import { VerifiedBadge } from '../components/VerifiedBadge';
 import { colors } from '../theme/colors';
 import { format } from 'date-fns';
+import { StudentNavigation } from '../navigation/types';
 
 interface DiscoveryDetailScreenProps {
-  route: any;
-  navigation: any;
+  route: { params: { id: string } };
+  navigation: StudentNavigation;
 }
 
 export const DiscoveryDetailScreen: React.FC<DiscoveryDetailScreenProps> = ({
@@ -49,6 +51,15 @@ export const DiscoveryDetailScreen: React.FC<DiscoveryDetailScreenProps> = ({
   useEffect(() => {
     fetchDetails();
   }, [id]);
+
+  useEffect(() => {
+    if (!showReportModal) return undefined;
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      setShowReportModal(false);
+      return true;
+    });
+    return () => subscription.remove();
+  }, [showReportModal]);
 
   const handleToggleSave = async () => {
     try {
@@ -116,6 +127,14 @@ export const DiscoveryDetailScreen: React.FC<DiscoveryDetailScreenProps> = ({
     <ScrollView style={styles.container}>
       {/* Top Banner */}
       <View style={styles.topBanner}>
+        <TouchableOpacity
+          accessibilityRole="button"
+          accessibilityLabel="Go back"
+          style={styles.detailBackButton}
+          onPress={() => navigation.goBack()}
+        >
+          <Text style={styles.detailBackText}>‹ Back</Text>
+        </TouchableOpacity>
         <View style={styles.badgeRow}>
           <View style={styles.typeBadge}>
             <Text style={styles.typeText}>{post.type.replace('_', ' ')}</Text>
@@ -250,6 +269,17 @@ const styles = StyleSheet.create({
     paddingTop: 48,
     paddingHorizontal: 20,
     paddingBottom: 24
+  },
+  detailBackButton: {
+    alignSelf: 'flex-start',
+    minHeight: 44,
+    justifyContent: 'center',
+    marginBottom: 4
+  },
+  detailBackText: {
+    color: '#CBD5E1',
+    fontSize: 14,
+    fontWeight: '700'
   },
   badgeRow: {
     flexDirection: 'row',

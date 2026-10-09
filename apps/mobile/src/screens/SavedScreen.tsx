@@ -12,9 +12,10 @@ import { DiscoveryPostDto } from '@nxtopp/shared';
 import { MobileApi } from '../services/api';
 import { DiscoveryCard } from '../components/DiscoveryCard';
 import { colors } from '../theme/colors';
+import { StudentNavigation } from '../navigation/types';
 
 interface SavedScreenProps {
-  navigation: any;
+  navigation: StudentNavigation;
 }
 
 export const SavedScreen: React.FC<SavedScreenProps> = ({ navigation }) => {

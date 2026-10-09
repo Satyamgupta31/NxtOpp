@@ -12,14 +12,16 @@ import { DiscoveryPostDto } from '@nxtopp/shared';
 import { MobileApi } from '../services/api';
 import { DiscoveryCard } from '../components/DiscoveryCard';
 import { colors } from '../theme/colors';
+import { ExploreParams, StudentNavigation } from '../navigation/types';
 
 interface ExploreScreenProps {
-  navigation: any;
-  route?: any;
+  navigation: StudentNavigation;
+  route?: { params?: ExploreParams };
 }
 
 export const ExploreScreen: React.FC<ExploreScreenProps> = ({ navigation, route }) => {
   const initialSearch = route?.params?.initialSearch || '';
+  const categoryId = route?.params?.categoryId || '';
   const [search, setSearch] = useState(initialSearch);
   const [selectedType, setSelectedType] = useState<string>('');
   const [posts, setPosts] = useState<DiscoveryPostDto[]>([]);
@@ -32,6 +34,7 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({ navigation, route 
       const res = await MobileApi.getPosts({
         search: search.trim() || undefined,
         type: selectedType || undefined,
+        categoryId: categoryId || undefined,
         limit: 20
       });
       if (res.success && res.data) {
@@ -47,7 +50,7 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({ navigation, route 
 
   useEffect(() => {
     fetchDiscoveries();
-  }, [selectedType]);
+  }, [selectedType, categoryId]);
 
   const types = [
     { label: 'All Types', value: '' },
