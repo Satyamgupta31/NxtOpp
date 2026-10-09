@@ -2,6 +2,7 @@ import { Request, Response, NextFunction } from 'express';
 import { verifyAccessToken } from '../lib/jwt';
 import { prisma } from '../lib/prisma';
 import { UserRole, UserStatus } from '@nxtopp/shared';
+import { SessionService } from '../modules/auth/session.service';
 
 export interface AuthenticatedUser {
   id: string;
@@ -64,6 +65,17 @@ export async function authenticate(req: Request, res: Response, next: NextFuncti
       return;
     }
 
+    if (!decoded.sessionId || !(await SessionService.isActive(decoded.sessionId, user.id))) {
+      res.status(401).json({
+        success: false,
+        error: {
+          code: 'INVALID_SESSION',
+          message: 'Your session is no longer active. Please login again.'
+        }
+      });
+      return;
+    }
+
     req.user = {
       id: user.id,
       email: user.email,
@@ -98,7 +110,7 @@ export async function optionalAuthenticate(req: Request, _res: Response, next: N
       select: { id: true, email: true, name: true, role: true, status: true }
     });
 
-    if (user && user.status !== UserStatus.SUSPENDED) {
+    if (user && user.status !== UserStatus.SUSPENDED && decoded.sessionId && (await SessionService.isActive(decoded.sessionId, user.id))) {
       req.user = {
         id: user.id,
         email: user.email,

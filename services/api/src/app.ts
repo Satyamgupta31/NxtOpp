@@ -3,12 +3,18 @@ import cors from 'cors';
 import helmet from 'helmet';
 import { apiRouter } from './routes';
 import { errorHandler, notFoundHandler } from './middleware/error';
+import { env } from './config/env';
 
 export function createApp(): Express {
   const app = express();
 
+  const allowedOrigins =
+    env.corsOrigin === '*'
+      ? true
+      : env.corsOrigin.split(',').map((o) => o.trim());
+
   app.use(helmet());
-  app.use(cors({ origin: true, credentials: true }));
+  app.use(cors({ origin: allowedOrigins, credentials: true }));
   app.use(express.json());
   app.use(express.urlencoded({ extended: true }));
 

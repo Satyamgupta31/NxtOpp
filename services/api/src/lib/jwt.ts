@@ -1,3 +1,4 @@
+import { randomUUID } from 'crypto';
 import jwt from 'jsonwebtoken';
 import { env } from '../config/env';
 import { UserRole } from '@nxtopp/shared';
@@ -6,6 +7,7 @@ export interface TokenPayload {
   userId: string;
   email: string;
   role: UserRole;
+  sessionId: string;
 }
 
 export function generateAccessToken(payload: TokenPayload): string {
@@ -16,7 +18,8 @@ export function generateAccessToken(payload: TokenPayload): string {
 
 export function generateRefreshToken(payload: TokenPayload): string {
   return jwt.sign(payload, env.jwt.refreshSecret, {
-    expiresIn: env.jwt.refreshExpiresIn as any
+    expiresIn: env.jwt.refreshExpiresIn as any,
+    jwtid: randomUUID()
   });
 }
 
