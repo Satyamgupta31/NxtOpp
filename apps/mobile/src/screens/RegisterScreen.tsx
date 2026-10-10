@@ -3,17 +3,19 @@ import { KeyboardAvoidingView, Platform, SafeAreaView, ScrollView, StyleSheet, T
 import { useAuth } from '../auth/AuthContext';
 import { colors } from '../theme/colors';
 import { AppButton, AppTextField } from '../components/ui';
+import { signInWithGoogle } from '../auth/google-signin';
 
-interface RegisterScreenProps { onLogin: () => void; }
+interface RegisterScreenProps { onLogin: () => void; onRegistered: (challengeId: string) => void; }
 
-export const RegisterScreen: React.FC<RegisterScreenProps> = ({ onLogin }) => {
-  const { register, error, clearError } = useAuth();
+export const RegisterScreen: React.FC<RegisterScreenProps> = ({ onLogin, onRegistered }) => {
+  const { register, googleLogin, error, clearError } = useAuth();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmation, setConfirmation] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [validationError, setValidationError] = useState<string | null>(null);
+  const [providerError, setProviderError] = useState<string | null>(null);
 
   const submit = async () => {
     const normalizedEmail = email.trim().toLowerCase();
@@ -26,8 +28,15 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({ onLogin }) => {
     setValidationError(null);
     clearError();
     setSubmitting(true);
-    await register(name.trim(), normalizedEmail, password);
+    const result = await register(name.trim(), normalizedEmail, password, confirmation);
+    if (result.ok && result.challengeId) onRegistered(result.challengeId);
     setSubmitting(false);
+  };
+
+  const continueWithGoogle = async () => {
+    setProviderError(null);
+    try { const idToken = await signInWithGoogle(); await googleLogin(idToken); }
+    catch (error: any) { setProviderError(error?.message || 'Google sign-in failed.'); }
   };
 
   return (
@@ -42,6 +51,9 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({ onLogin }) => {
       <AppTextField label="Password" secureTextEntry placeholder="8+ characters, uppercase and number" value={password} onChangeText={setPassword} />
       <AppTextField label="Confirm password" secureTextEntry placeholder="Repeat your password" value={confirmation} onChangeText={setConfirmation} error={validationError || error} />
       <AppButton label="Create account" onPress={submit} loading={submitting} />
+      <Text style={styles.providerHeading}>Or continue with</Text>
+      <AppButton label="Continue with Google" variant="secondary" onPress={continueWithGoogle} />
+      {providerError ? <Text accessibilityRole="alert" style={styles.providerError}>{providerError}</Text> : null}
       <TouchableOpacity accessibilityRole="button" onPress={onLogin} style={styles.linkButton}>
         <Text style={styles.link}>Already have an account? Sign in</Text>
       </TouchableOpacity>
@@ -60,5 +72,5 @@ const styles = StyleSheet.create({
   title: { color: colors.white, fontSize: 26, fontWeight: '800', marginBottom: 8 },
   subtitle: { color: '#CBD5E1', fontSize: 14, lineHeight: 20, marginBottom: 20 },
   linkButton: { alignItems: 'center', padding: 16 },
-  link: { color: colors.teal, fontWeight: '700' }
+  link: { color: colors.teal, fontWeight: '700' }, providerHeading: { color: '#CBD5E1', textAlign: 'center', marginVertical: 14, fontSize: 13 }, providerError: { color: '#FCA5A5', textAlign: 'center', marginTop: 8, fontSize: 12 }
 });

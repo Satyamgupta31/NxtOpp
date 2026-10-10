@@ -14,7 +14,13 @@ interface AuthContextValue {
   user: UserDto | null;
   error: string | null;
   login: (email: string, password: string) => Promise<boolean>;
-  register: (name: string, email: string, password: string) => Promise<boolean>;
+  register: (name: string, email: string, password: string, confirmPassword: string) => Promise<{ ok: boolean; challengeId?: string }>;
+  verifyEmail: (challengeId: string, code: string) => Promise<boolean>;
+  resendVerification: (challengeId: string) => Promise<string | null>;
+  forgotPassword: (email: string) => Promise<string | null>;
+  resetPassword: (challengeId: string, code: string, password: string, confirmPassword: string) => Promise<boolean>;
+  googleLogin: (idToken: string) => Promise<boolean>;
+  googleLink: (idToken: string) => Promise<boolean>;
   logout: () => Promise<void>;
   clearError: () => void;
 }
@@ -95,11 +101,47 @@ export const AuthProvider: React.FC<React.PropsWithChildren> = ({ children }) =>
     [authenticate]
   );
 
-  const register = useCallback(
-    (name: string, email: string, password: string) =>
-      authenticate(() => MobileApi.register({ name, email, password })),
-    [authenticate]
-  );
+  const register = useCallback(async (name: string, email: string, password: string, confirmPassword: string) => {
+    setError(null);
+    try {
+      const response = await MobileApi.register({ name, email, password, confirmPassword });
+      if (!response.success || !response.data?.challengeId) {
+        setError(responseError(response));
+        return { ok: false };
+      }
+      return { ok: true, challengeId: response.data.challengeId };
+    } catch {
+      setError('Network error. Check your connection and try again.');
+      return { ok: false };
+    }
+  }, []);
+
+  const verifyEmail = useCallback(async (challengeId: string, code: string) => authenticate(() => MobileApi.verifyEmail({ challengeId, code })), [authenticate]);
+
+  const resendVerification = useCallback(async (challengeId: string) => {
+    const response = await MobileApi.resendVerification(challengeId);
+    if (!response.success) { setError(responseError(response)); return null; }
+    return response.data?.challengeId || challengeId;
+  }, []);
+
+  const forgotPassword = useCallback(async (email: string) => {
+    const response = await MobileApi.forgotPassword(email);
+    if (!response.success) { setError(responseError(response)); return null; }
+    return response.data?.challengeId || null;
+  }, []);
+
+  const resetPassword = useCallback(async (challengeId: string, code: string, password: string, confirmPassword: string) => {
+    const response = await MobileApi.resetPassword({ challengeId, code, password, confirmPassword });
+    if (!response.success) { setError(responseError(response)); return false; }
+    return true;
+  }, []);
+
+  const googleLogin = useCallback((idToken: string) => authenticate(() => MobileApi.googleIdToken(idToken)), [authenticate]);
+  const googleLink = useCallback(async (idToken: string) => {
+    const response = await MobileApi.googleLink(idToken);
+    if (!response.success) { setError(responseError(response)); return false; }
+    return true;
+  }, []);
 
   const logout = useCallback(async () => {
     setStatus('unauthenticated');
@@ -120,10 +162,16 @@ export const AuthProvider: React.FC<React.PropsWithChildren> = ({ children }) =>
       error,
       login,
       register,
+      verifyEmail,
+      resendVerification,
+      forgotPassword,
+      resetPassword,
+      googleLogin,
+      googleLink,
       logout,
       clearError: () => setError(null)
     }),
-    [status, user, error, login, register, logout]
+    [status, user, error, login, register, verifyEmail, resendVerification, forgotPassword, resetPassword, googleLogin, googleLink, logout]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

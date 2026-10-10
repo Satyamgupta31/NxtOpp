@@ -1,17 +1,20 @@
 import React, { useState } from 'react';
-import { KeyboardAvoidingView, Platform, SafeAreaView, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { KeyboardAvoidingView, Linking, Platform, SafeAreaView, ScrollView, StyleSheet, Text, TouchableOpacity } from 'react-native';
 import { useAuth } from '../auth/AuthContext';
 import { colors } from '../theme/colors';
 import { AppButton, AppTextField } from '../components/ui';
+import { MobileApi } from '../services/api';
+import { signInWithGoogle } from '../auth/google-signin';
 
-interface LoginScreenProps { onRegister: () => void; }
+interface LoginScreenProps { onRegister: () => void; onForgotPassword: () => void; }
 
-export const LoginScreen: React.FC<LoginScreenProps> = ({ onRegister }) => {
-  const { login, error, clearError } = useAuth();
+export const LoginScreen: React.FC<LoginScreenProps> = ({ onRegister, onForgotPassword }) => {
+  const { login, googleLogin, error, clearError } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [validationError, setValidationError] = useState<string | null>(null);
+  const [providerError, setProviderError] = useState<string | null>(null);
 
   const submit = async () => {
     const normalizedEmail = email.trim().toLowerCase();
@@ -30,6 +33,25 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onRegister }) => {
     setSubmitting(false);
   };
 
+  const startProviderLogin = async (provider: 'google' | 'orcid') => {
+    setProviderError(null);
+    if (provider === 'google') {
+      try {
+        const idToken = await signInWithGoogle();
+        await googleLogin(idToken);
+      } catch (error: any) {
+        setProviderError(error?.message || 'Google sign-in failed.');
+      }
+      return;
+    }
+    const response = await MobileApi.startOAuthLogin(provider);
+    if (!response.success || !response.data?.authorizationUrl) {
+      setProviderError(response.error?.message || `${provider} sign-in is not configured yet.`);
+      return;
+    }
+    await Linking.openURL(response.data.authorizationUrl);
+  };
+
   return (
     <SafeAreaView style={styles.container}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.keyboard}>
@@ -40,6 +62,13 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onRegister }) => {
       <AppTextField label="Email" autoCapitalize="none" keyboardType="email-address" placeholder="you@example.com" value={email} onChangeText={setEmail} />
       <AppTextField label="Password" secureTextEntry placeholder="Your password" value={password} onChangeText={setPassword} error={validationError || error} />
       <AppButton label="Sign in" onPress={submit} loading={submitting} />
+      <Text style={styles.providerHeading}>Or continue with</Text>
+      <AppButton label="Continue with Google" variant="secondary" onPress={() => startProviderLogin('google')} />
+      <AppButton label="Continue with ORCID" variant="secondary" onPress={() => startProviderLogin('orcid')} style={styles.providerButton} />
+      {providerError ? <Text accessibilityRole="alert" style={styles.providerError}>{providerError}</Text> : null}
+      <TouchableOpacity accessibilityRole="button" onPress={onForgotPassword} style={styles.linkButton}>
+        <Text style={styles.link}>Forgot password?</Text>
+      </TouchableOpacity>
       <TouchableOpacity accessibilityRole="button" onPress={onRegister} style={styles.linkButton}>
         <Text style={styles.link}>Create a student account</Text>
       </TouchableOpacity>
@@ -59,4 +88,5 @@ const styles = StyleSheet.create({
   subtitle: { color: '#CBD5E1', fontSize: 14, lineHeight: 20, marginBottom: 24 },
   linkButton: { alignItems: 'center', padding: 16 },
   link: { color: colors.teal, fontWeight: '700' }
+  ,providerHeading: { color: '#CBD5E1', textAlign: 'center', marginVertical: 14, fontSize: 13 }, providerButton: { marginTop: 10 }, providerError: { color: '#FCA5A5', textAlign: 'center', marginTop: 8, fontSize: 12 }
 });

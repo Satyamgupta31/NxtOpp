@@ -145,16 +145,29 @@ export const MobileApi = {
     return res;
   },
 
-  register: async (credentials: { name: string; email: string; password: string }) => {
-    const res = await request<ApiResponse<{ accessToken: string; refreshToken: string; user: UserDto }>>('/auth/register', {
+  register: async (credentials: { name: string; email: string; password: string; confirmPassword?: string }) => {
+    const res = await request<ApiResponse<{ challengeId: string; expiresAt: string; verificationRequired: boolean }>>('/auth/register', {
       method: 'POST',
       body: JSON.stringify(credentials)
     });
-    if (res.success && res.data) {
-      setTokens(res.data.accessToken, res.data.refreshToken);
-    }
     return res;
   },
+
+  verifyEmail: async (payload: { challengeId: string; code: string }) => {
+    const res = await request<ApiResponse<{ accessToken: string; refreshToken: string; user: UserDto }>>('/auth/verify-email', { method: 'POST', body: JSON.stringify(payload) });
+    if (res.success && res.data) setTokens(res.data.accessToken, res.data.refreshToken);
+    return res;
+  },
+
+  resendVerification: (challengeId: string) => request<ApiResponse<{ challengeId?: string; expiresAt?: string }>>('/auth/resend-verification', { method: 'POST', body: JSON.stringify({ challengeId }) }),
+  forgotPassword: (email: string) => request<ApiResponse<{ challengeId?: string; expiresAt?: string }>>('/auth/forgot-password', { method: 'POST', body: JSON.stringify({ email }) }),
+  resetPassword: (payload: { challengeId: string; code: string; password: string; confirmPassword: string }) => request<ApiResponse<{ message: string }>>('/auth/reset-password', { method: 'POST', body: JSON.stringify(payload) }),
+  startOAuthLink: (provider: 'google' | 'orcid') => request<ApiResponse<{ authorizationUrl: string }>>(`/auth/oauth/${provider}/link/start`),
+  startOAuthLogin: (provider: 'google' | 'orcid') => request<ApiResponse<{ authorizationUrl: string }>>(`/auth/oauth/${provider}/start`),
+  googleIdToken: (idToken: string) => request<ApiResponse<{ accessToken: string; refreshToken: string; user: UserDto }>>('/auth/google/token', { method: 'POST', body: JSON.stringify({ idToken }) }),
+  googleLink: (idToken: string) => request<ApiResponse<{ linked: boolean }>>('/auth/google/link', { method: 'POST', body: JSON.stringify({ idToken }) }),
+  getLinkedIdentities: () => request<ApiResponse<Array<{ provider: string; email?: string | null; createdAt: string }>>>('/auth/identities'),
+  unlinkIdentity: (provider: string) => request<ApiResponse<{ unlinked: boolean }>>(`/auth/identities/${provider}`, { method: 'DELETE' }),
 
   refreshSession: () => refreshSession(),
 

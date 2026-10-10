@@ -10,13 +10,17 @@ import { SavedScreen } from './src/screens/SavedScreen';
 import { ProfileScreen } from './src/screens/ProfileScreen';
 import { LoginScreen } from './src/screens/LoginScreen';
 import { RegisterScreen } from './src/screens/RegisterScreen';
+import { VerifyEmailScreen } from './src/screens/VerifyEmailScreen';
+import { ForgotPasswordScreen } from './src/screens/ForgotPasswordScreen';
+import { ResetPasswordScreen } from './src/screens/ResetPasswordScreen';
 import { colors } from './src/theme/colors';
 import { getActiveTab, initialNavigationState, navigationReducer } from './src/navigation/navigation-state';
 import { StudentNavigation, TabName } from './src/navigation/types';
 
 function StudentApp() {
   const { status, logout } = useAuth();
-  const [authScreen, setAuthScreen] = useState<'login' | 'register'>('login');
+  const [authScreen, setAuthScreen] = useState<'login' | 'register' | 'verify' | 'forgot' | 'reset'>('login');
+  const [verificationChallengeId, setVerificationChallengeId] = useState<string | null>(null);
   const [navigationState, dispatch] = useReducer(navigationReducer, initialNavigationState);
   const activeTab = getActiveTab(navigationState);
   const currentRoute = navigationState.stack[navigationState.stack.length - 1];
@@ -89,10 +93,19 @@ function StudentApp() {
   }
 
   if (status === 'unauthenticated') {
+    if (authScreen === 'verify' && verificationChallengeId) {
+      return <VerifyEmailScreen challengeId={verificationChallengeId} onBack={() => setAuthScreen('register')} />;
+    }
+    if (authScreen === 'forgot') {
+      return <ForgotPasswordScreen onBack={() => setAuthScreen('login')} onSent={(challengeId) => { setVerificationChallengeId(challengeId); setAuthScreen('reset'); }} />;
+    }
+    if (authScreen === 'reset' && verificationChallengeId) {
+      return <ResetPasswordScreen challengeId={verificationChallengeId} onDone={() => setAuthScreen('login')} />;
+    }
     return authScreen === 'login' ? (
-      <LoginScreen onRegister={() => setAuthScreen('register')} />
+      <LoginScreen onRegister={() => setAuthScreen('register')} onForgotPassword={() => setAuthScreen('forgot')} />
     ) : (
-      <RegisterScreen onLogin={() => setAuthScreen('login')} />
+      <RegisterScreen onLogin={() => setAuthScreen('login')} onRegistered={(challengeId) => { setVerificationChallengeId(challengeId); setAuthScreen('verify'); }} />
     );
   }
 

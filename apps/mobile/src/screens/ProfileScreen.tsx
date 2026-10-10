@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
+  Linking,
   View,
   Text,
   StyleSheet,
@@ -10,14 +11,19 @@ import { UserDto } from '@nxtopp/shared';
 import { MobileApi } from '../services/api';
 import { colors } from '../theme/colors';
 import { StudentNavigation } from '../navigation/types';
+import { signInWithGoogle } from '../auth/google-signin';
+import { useAuth } from '../auth/AuthContext';
 
 export const ProfileScreen: React.FC<{ navigation: StudentNavigation; onLogout: () => Promise<void> }> = ({ navigation, onLogout }) => {
+  const { googleLink } = useAuth();
   const [user, setUser] = useState<UserDto | null>(null);
   const [loading, setLoading] = useState(true);
   const [degree, setDegree] = useState('');
   const [department, setDepartment] = useState('');
   const [bio, setBio] = useState('');
   const [skills, setSkills] = useState('');
+  const [identities, setIdentities] = useState<Array<{ provider: string; email?: string | null }>>([]);
+  const [identityError, setIdentityError] = useState<string | null>(null);
 
   const fetchProfile = async () => {
     try {
@@ -31,6 +37,8 @@ export const ProfileScreen: React.FC<{ navigation: StudentNavigation; onLogout: 
           setSkills(res.data.profile.skills?.join(', ') || '');
         }
       }
+      const linked = await MobileApi.getLinkedIdentities();
+      if (linked.success && linked.data) setIdentities(linked.data);
     } catch {
       // User not signed in
     } finally {
@@ -41,6 +49,26 @@ export const ProfileScreen: React.FC<{ navigation: StudentNavigation; onLogout: 
   useEffect(() => {
     fetchProfile();
   }, []);
+
+  const linkProvider = async (provider: 'google' | 'orcid') => {
+    setIdentityError(null);
+    if (provider === 'google') {
+      try {
+        const idToken = await signInWithGoogle();
+        if (await googleLink(idToken)) {
+          const linked = await MobileApi.getLinkedIdentities();
+          if (linked.success && linked.data) setIdentities(linked.data);
+        }
+      } catch (error: any) { setIdentityError(error?.message || 'Google linking failed.'); }
+      return;
+    }
+    const response = await MobileApi.startOAuthLink(provider);
+    if (!response.success || !response.data?.authorizationUrl) {
+      setIdentityError(response.error?.message || `${provider} linking is not configured yet.`);
+      return;
+    }
+    await Linking.openURL(response.data.authorizationUrl);
+  };
 
   return (
     <ScrollView style={styles.container}>
@@ -95,6 +123,20 @@ export const ProfileScreen: React.FC<{ navigation: StudentNavigation; onLogout: 
         <TouchableOpacity accessibilityRole="button" style={styles.contributionsButton} onPress={() => navigation.navigate('Contributions')}>
           <Text style={styles.contributionsText}>My Contributions</Text>
         </TouchableOpacity>
+      )}
+
+      {user && (
+        <View style={styles.identityCard}>
+          <Text style={styles.identityTitle}>Linked accounts</Text>
+          <Text style={styles.identitySubtitle}>Connect a provider for faster sign-in. Linking never merges accounts automatically.</Text>
+          {(['GOOGLE', 'ORCID'] as const).map((provider) => {
+            const linked = identities.some((identity) => identity.provider === provider);
+            return <TouchableOpacity key={provider} accessibilityRole="button" style={styles.identityButton} disabled={linked} onPress={() => linkProvider(provider.toLowerCase() as 'google' | 'orcid')}>
+              <Text style={styles.identityButtonText}>{linked ? `${provider === 'GOOGLE' ? 'Google' : 'ORCID'} linked` : `Link ${provider === 'GOOGLE' ? 'Google' : 'ORCID'}`}</Text>
+            </TouchableOpacity>;
+          })}
+          {identityError ? <Text accessibilityRole="alert" style={styles.identityError}>{identityError}</Text> : null}
+        </View>
       )}
 
       {user && (
@@ -237,6 +279,12 @@ const styles = StyleSheet.create({
     color: '#BE123C',
     fontWeight: '700'
   },
+  identityCard: { backgroundColor: colors.white, marginHorizontal: 16, marginBottom: 16, borderRadius: 12, padding: 16, borderWidth: 1, borderColor: colors.border },
+  identityTitle: { fontSize: 16, fontWeight: '800', color: colors.textPrimary, marginBottom: 4 },
+  identitySubtitle: { fontSize: 12, color: colors.slate, lineHeight: 18, marginBottom: 12 },
+  identityButton: { minHeight: 44, justifyContent: 'center', borderRadius: 8, backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: colors.borderStrong, paddingHorizontal: 12, marginBottom: 8 },
+  identityButtonText: { color: colors.navy, fontWeight: '700' },
+  identityError: { color: '#BE123C', fontSize: 12, marginTop: 4 },
   switcherBox: {
     backgroundColor: colors.white,
     marginHorizontal: 16,
