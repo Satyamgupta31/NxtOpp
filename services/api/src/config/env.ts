@@ -1,7 +1,7 @@
 import dotenv from 'dotenv';
 import path from 'path';
 
-dotenv.config({ path: path.resolve(__dirname, '../../../.env') });
+dotenv.config({ path: path.resolve(__dirname, '../../../../.env') });
 dotenv.config();
 
 function requireJwtSecret(name: 'JWT_ACCESS_SECRET' | 'JWT_REFRESH_SECRET', environment: NodeJS.ProcessEnv): string {
@@ -35,7 +35,30 @@ export function getConfig(environment: NodeJS.ProcessEnv = process.env) {
       accessExpiresIn: environment.JWT_ACCESS_EXPIRES_IN || '15m',
       refreshExpiresIn: environment.JWT_REFRESH_EXPIRES_IN || '7d'
     },
-    corsOrigin: environment.CORS_ORIGIN || '*'
+    corsOrigin: environment.CORS_ORIGIN || '*',
+    email: {
+      host: environment.SMTP_HOST || 'smtp.gmail.com',
+      port: parseInt(environment.SMTP_PORT || '465', 10),
+      secure: (environment.SMTP_SECURE || 'true') === 'true',
+      user: environment.SMTP_USER || '',
+      password: environment.SMTP_PASS || '',
+      from: environment.EMAIL_FROM || environment.SMTP_USER || ''
+    },
+    oauth: {
+      stateSecret: environment.OAUTH_STATE_SECRET || '',
+      googleClientId: environment.GOOGLE_CLIENT_ID || '',
+      googleWebClientId: environment.GOOGLE_WEB_CLIENT_ID || '',
+      googleAndroidClientId: environment.GOOGLE_ANDROID_CLIENT_ID || '',
+      googleIosClientId: environment.GOOGLE_IOS_CLIENT_ID || '',
+      googleClientSecret: environment.GOOGLE_CLIENT_SECRET || '',
+      googleRedirectUri: environment.GOOGLE_REDIRECT_URI || '',
+      orcidClientId: environment.ORCID_CLIENT_ID || '',
+      orcidClientSecret: environment.ORCID_CLIENT_SECRET || '',
+      orcidRedirectUri: environment.ORCID_REDIRECT_URI || '',
+      orcidApiBaseUrl: environment.ORCID_API_BASE_URL || 'https://pub.orcid.org',
+      orcidAuthorizeUrl: environment.ORCID_AUTHORIZE_URL || 'https://orcid.org/oauth/authorize',
+      orcidTokenUrl: environment.ORCID_TOKEN_URL || 'https://orcid.org/oauth/token'
+    }
   };
 }
 

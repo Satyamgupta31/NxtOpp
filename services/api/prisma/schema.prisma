@@ -12,6 +12,7 @@ model User {
   name         String
   email        String   @unique
   passwordHash String
+  emailVerifiedAt DateTime?
   role         String   @default("USER") // USER, AMBASSADOR, ADMIN
   status       String   @default("ACTIVE") // ACTIVE, SUSPENDED, PENDING_AMBASSADOR
   createdAt    DateTime @default(now())
@@ -30,6 +31,8 @@ model User {
   auditLogs         AuditLog[]
   authSessions      AuthSession[]
   authChallenges    AuthChallenge[]
+  authIdentities    AuthIdentity[]
+  oauthStates       OAuthState[]
 }
 
 model AuthSession {
@@ -65,6 +68,39 @@ model AuthChallenge {
   @@index([userId, purpose, createdAt])
   @@index([email, purpose, createdAt])
   @@index([expiresAt])
+}
+
+model AuthIdentity {
+  id         String   @id @default(uuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  provider   String
+  issuer     String
+  subject    String
+  email      String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@unique([provider, issuer, subject])
+  @@unique([userId, provider])
+  @@index([userId])
+}
+
+model OAuthState {
+  id           String   @id @default(uuid())
+  stateHash    String   @unique
+  provider     String
+  intent       String
+  userId       String?
+  user         User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  codeVerifier String
+  redirectUri  String
+  expiresAt    DateTime
+  consumedAt   DateTime?
+  createdAt    DateTime @default(now())
+
+  @@index([expiresAt])
+  @@index([userId, provider])
 }
 
 model Profile {

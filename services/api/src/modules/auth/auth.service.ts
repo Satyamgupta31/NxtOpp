@@ -1,9 +1,12 @@
 import bcrypt from 'bcryptjs';
+import { randomUUID } from 'crypto';
 import { prisma } from '../../lib/prisma';
 import { logAuditEvent } from '../../lib/audit';
 import { AppError } from '../../middleware/error';
 import { UserRole, UserStatus, AuditAction, AuthResponse, UserDto } from '@nxtopp/shared';
 import { SessionService } from './session.service';
+import { AuthChallengePurpose, OtpChallengeService } from './otp.service';
+import { getEmailDeliveryProvider } from './email-delivery';
 
 function sanitizeUser(user: any): UserDto {
   return {
@@ -44,7 +47,7 @@ function sanitizeUser(user: any): UserDto {
 }
 
 export class AuthService {
-  static async register(data: { name: string; email: string; password: string; role?: UserRole }): Promise<AuthResponse> {
+  static async register(data: { name: string; email: string; password: string; confirmPassword?: string; role?: UserRole }) {
     const existing = await prisma.user.findUnique({
       where: { email: data.email.toLowerCase() }
     });
@@ -62,6 +65,7 @@ export class AuthService {
         name: data.name,
         email: data.email.toLowerCase(),
         passwordHash,
+        emailVerifiedAt: null,
         role: requestedRole,
         status: initialStatus,
         profile: {
@@ -87,16 +91,19 @@ export class AuthService {
       metadata: { email: user.email, name: user.name, initialStatus }
     });
 
-    const session = await SessionService.create({
+    const challenge = await OtpChallengeService.issue({
       userId: user.id,
       email: user.email,
-      role: user.role as UserRole
+      purpose: AuthChallengePurpose.EMAIL_VERIFICATION
+    });
+    await getEmailDeliveryProvider().sendOtp({
+      recipient: user.email,
+      purpose: AuthChallengePurpose.EMAIL_VERIFICATION,
+      code: challenge.code,
+      expiresAt: challenge.expiresAt
     });
 
-    return {
-      user: sanitizeUser(user),
-      ...session
-    };
+    return { verificationRequired: true, challengeId: challenge.challengeId, expiresAt: challenge.expiresAt.toISOString() };
   }
 
   static async login(data: { email: string; password: string }): Promise<AuthResponse> {
@@ -120,6 +127,10 @@ export class AuthService {
 
     if (user.status === UserStatus.SUSPENDED) {
       throw new AppError(403, 'ACCOUNT_SUSPENDED', 'Your account has been suspended. Please contact support.');
+    }
+
+    if (!user.emailVerifiedAt) {
+      throw new AppError(403, 'EMAIL_NOT_VERIFIED', 'Please verify your email address before signing in.');
     }
 
     await SessionService.cleanupExpired(user.id);
@@ -169,5 +180,92 @@ export class AuthService {
 
   static async logoutAll(userId: string): Promise<void> {
     await SessionService.revokeAll(userId);
+  }
+
+  static async verifyEmail(challengeId: string, code: string): Promise<AuthResponse> {
+    const verified = await OtpChallengeService.verify(challengeId, code, AuthChallengePurpose.EMAIL_VERIFICATION);
+    const user = await prisma.user.update({
+      where: { id: verified.userId },
+      data: { emailVerifiedAt: new Date() },
+      include: { profile: { include: { institution: true } } }
+    });
+    const session = await SessionService.create({ userId: user.id, email: user.email, role: user.role as UserRole });
+    return { user: sanitizeUser(user), ...session };
+  }
+
+  static async resendVerification(challengeId: string) {
+    const existing = await prisma.authChallenge.findUnique({ where: { id: challengeId } });
+    if (!existing || existing.purpose !== AuthChallengePurpose.EMAIL_VERIFICATION) {
+      throw new AppError(400, 'OTP_INVALID', 'The verification request is invalid or no longer available.');
+    }
+    const user = await prisma.user.findUnique({ where: { id: existing.userId } });
+    if (!user || user.emailVerifiedAt) return { sent: true };
+    const challenge = await OtpChallengeService.issue({ userId: user.id, email: user.email, purpose: AuthChallengePurpose.EMAIL_VERIFICATION });
+    await getEmailDeliveryProvider().sendOtp({ recipient: user.email, purpose: AuthChallengePurpose.EMAIL_VERIFICATION, code: challenge.code, expiresAt: challenge.expiresAt });
+    return { sent: true, challengeId: challenge.challengeId, expiresAt: challenge.expiresAt.toISOString() };
+  }
+
+  static async requestPasswordReset(email: string) {
+    const user = await prisma.user.findUnique({ where: { email: email.toLowerCase() } });
+    if (!user) return { sent: true };
+    const challenge = await OtpChallengeService.issue({ userId: user.id, email: user.email, purpose: AuthChallengePurpose.PASSWORD_RESET });
+    await getEmailDeliveryProvider().sendOtp({ recipient: user.email, purpose: AuthChallengePurpose.PASSWORD_RESET, code: challenge.code, expiresAt: challenge.expiresAt });
+    return { sent: true, challengeId: challenge.challengeId, expiresAt: challenge.expiresAt.toISOString() };
+  }
+
+  static async resetPassword(challengeId: string, code: string, password: string): Promise<void> {
+    const verified = await OtpChallengeService.verify(challengeId, code, AuthChallengePurpose.PASSWORD_RESET);
+    const passwordHash = await bcrypt.hash(password, 12);
+    await prisma.user.update({ where: { id: verified.userId }, data: { passwordHash } });
+    await SessionService.revokeAll(verified.userId);
+  }
+
+  static async authenticateIdentity(input: { provider: string; issuer: string; subject: string; email?: string | null; name?: string | null }): Promise<AuthResponse> {
+    const identity = await prisma.authIdentity.findUnique({ where: { provider_issuer_subject: { provider: input.provider, issuer: input.issuer, subject: input.subject } } });
+    let userId = identity?.userId;
+    if (!userId) {
+      if (input.email) {
+        const existing = await prisma.user.findUnique({ where: { email: input.email.toLowerCase() } });
+        if (existing) throw new AppError(409, 'ACCOUNT_LINK_REQUIRED', 'An account already exists with this email. Sign in first, then link this provider.');
+      }
+      const user = await prisma.user.create({
+        data: {
+          name: input.name?.trim() || `${input.provider} student`,
+          email: input.email?.toLowerCase() || `${input.provider}-${randomUUID()}@users.nxtopp.invalid`,
+          passwordHash: await bcrypt.hash(randomUUID(), 12),
+          emailVerifiedAt: input.email ? new Date() : null,
+          profile: { create: { skills: '[]', interests: '[]', careerInterests: '[]' } }
+        },
+        include: { profile: { include: { institution: true } } }
+      });
+      userId = user.id;
+      await prisma.authIdentity.create({ data: { userId, provider: input.provider, issuer: input.issuer, subject: input.subject, email: input.email || null } });
+      const session = await SessionService.create({ userId, email: user.email, role: user.role as UserRole });
+      return { user: sanitizeUser(user), ...session };
+    }
+    const user = await prisma.user.findUnique({ where: { id: userId }, include: { profile: { include: { institution: true } } } });
+    if (!user || user.status === UserStatus.SUSPENDED) throw new AppError(403, 'ACCOUNT_SUSPENDED', 'This account cannot sign in.');
+    const session = await SessionService.create({ userId: user.id, email: user.email, role: user.role as UserRole });
+    return { user: sanitizeUser(user), ...session };
+  }
+
+  static async linkIdentity(userId: string, input: { provider: string; issuer: string; subject: string; email?: string | null }) {
+    const existing = await prisma.authIdentity.findUnique({ where: { provider_issuer_subject: { provider: input.provider, issuer: input.issuer, subject: input.subject } } });
+    if (existing && existing.userId !== userId) throw new AppError(409, 'PROVIDER_ALREADY_LINKED', 'This provider account is linked to another NxtOpp account.');
+    await prisma.authIdentity.upsert({ where: { userId_provider: { userId, provider: input.provider } }, create: { userId, provider: input.provider, issuer: input.issuer, subject: input.subject, email: input.email || null }, update: { issuer: input.issuer, subject: input.subject, email: input.email || null } });
+    return { linked: true };
+  }
+
+  static async listIdentities(userId: string) {
+    return prisma.authIdentity.findMany({ where: { userId }, select: { provider: true, email: true, createdAt: true } });
+  }
+
+  static async unlinkIdentity(userId: string, provider: string) {
+    const count = await prisma.authIdentity.count({ where: { userId } });
+    const user = await prisma.user.findUnique({ where: { id: userId }, select: { id: true } });
+    if (!user) throw new AppError(404, 'NOT_FOUND', 'User not found.');
+    if (count <= 1) throw new AppError(400, 'LAST_AUTH_METHOD', 'You must keep at least one sign-in method.');
+    await prisma.authIdentity.deleteMany({ where: { userId, provider } });
+    return { unlinked: true };
   }
 }

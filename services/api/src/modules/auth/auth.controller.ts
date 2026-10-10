@@ -2,6 +2,7 @@ import { Request, Response, NextFunction } from 'express';
 import { AuthService } from './auth.service';
 import { AppError } from '../../middleware/error';
 import { env } from '../../config/env';
+import { OAuthService } from './oauth.service';
 
 function getCookie(req: Request, name: string): string | undefined {
   const cookie = req.headers.cookie;
@@ -52,7 +53,11 @@ function refreshCookieOptions() {
 }
 
 export class AuthController {
-  private static sendAuthResponse(req: Request, res: Response, status: number, result: Awaited<ReturnType<typeof AuthService.login>>) {
+  private static sendAuthResponse(req: Request, res: Response, status: number, result: any) {
+    if (!result.refreshToken) {
+      res.status(status).json({ success: true, data: result });
+      return;
+    }
     const isCookieAuth = !req.body?.refreshToken && Boolean(getCookie(req, 'nxtopp_refresh_token'));
     if (isWebClient(req) || isCookieAuth) {
       res.cookie('nxtopp_refresh_token', result.refreshToken, refreshCookieOptions());
@@ -131,6 +136,84 @@ export class AuthController {
     } catch (error) {
       next(error);
     }
+  }
+
+  static async verifyEmail(req: Request, res: Response, next: NextFunction) {
+    try {
+      const result = await AuthService.verifyEmail(req.body.challengeId, req.body.code);
+      AuthController.sendAuthResponse(req, res, 200, result);
+    } catch (error) { next(error); }
+  }
+
+  static async resendVerification(req: Request, res: Response, next: NextFunction) {
+    try {
+      const result = await AuthService.resendVerification(req.body.challengeId);
+      res.status(200).json({ success: true, data: result });
+    } catch (error) { next(error); }
+  }
+
+  static async forgotPassword(req: Request, res: Response, next: NextFunction) {
+    try {
+      const result = await AuthService.requestPasswordReset(req.body.email);
+      res.status(200).json({ success: true, data: result });
+    } catch (error) { next(error); }
+  }
+
+  static async resetPassword(req: Request, res: Response, next: NextFunction) {
+    try {
+      await AuthService.resetPassword(req.body.challengeId, req.body.code, req.body.password);
+      res.status(200).json({ success: true, data: { message: 'Password reset successfully.' } });
+    } catch (error) { next(error); }
+  }
+
+  static async oauthStart(req: Request, res: Response, next: NextFunction) {
+    try {
+      const provider = String(req.params.provider).toUpperCase() as 'GOOGLE' | 'ORCID';
+      const intent = req.body?.intent === 'LINK' ? 'LINK' : 'LOGIN';
+      const result = await OAuthService.start(provider, intent, intent === 'LINK' ? req.user?.id : undefined);
+      res.status(200).json({ success: true, data: result });
+    } catch (error) { next(error); }
+  }
+
+  static async oauthLinkStart(req: Request, res: Response, next: NextFunction) {
+    try {
+      const provider = String(req.params.provider).toUpperCase() as 'GOOGLE' | 'ORCID';
+      const result = await OAuthService.start(provider, 'LINK', req.user!.id);
+      res.status(200).json({ success: true, data: result });
+    } catch (error) { next(error); }
+  }
+
+  static async oauthCallback(req: Request, res: Response, next: NextFunction) {
+    try {
+      const provider = String(req.params.provider).toUpperCase() as 'GOOGLE' | 'ORCID';
+      const result = await OAuthService.callback(provider, String(req.query.code || ''), String(req.query.state || ''));
+      if ('accessToken' in result) AuthController.sendAuthResponse(req, res, 200, result);
+      else res.status(200).json({ success: true, data: result });
+    } catch (error) { next(error); }
+  }
+
+  static async googleIdToken(req: Request, res: Response, next: NextFunction) {
+    try {
+      const identity = await OAuthService.verifyGoogleIdToken(req.body.idToken);
+      const result = await AuthService.authenticateIdentity(identity);
+      AuthController.sendAuthResponse(req, res, 200, result);
+    } catch (error) { next(error); }
+  }
+
+  static async googleLinkIdToken(req: Request, res: Response, next: NextFunction) {
+    try {
+      const identity = await OAuthService.verifyGoogleIdToken(req.body.idToken);
+      const result = await AuthService.linkIdentity(req.user!.id, identity);
+      res.status(200).json({ success: true, data: result });
+    } catch (error) { next(error); }
+  }
+
+  static async identities(req: Request, res: Response, next: NextFunction) {
+    try { res.status(200).json({ success: true, data: await AuthService.listIdentities(req.user!.id) }); } catch (error) { next(error); }
+  }
+
+  static async unlinkIdentity(req: Request, res: Response, next: NextFunction) {
+    try { res.status(200).json({ success: true, data: await AuthService.unlinkIdentity(req.user!.id, String(req.params.provider).toUpperCase()) }); } catch (error) { next(error); }
   }
 }
 

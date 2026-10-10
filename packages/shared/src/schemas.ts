@@ -17,7 +17,11 @@ export const registerSchema = z.object({
     .string()
     .min(8, 'Password must be at least 8 characters')
     .regex(/[A-Z]/, 'Must contain at least one uppercase letter')
-    .regex(/[0-9]/, 'Must contain at least one number')
+    .regex(/[0-9]/, 'Must contain at least one number'),
+  confirmPassword: z.string().optional()
+}).refine((value) => !value.confirmPassword || value.password === value.confirmPassword, {
+  path: ['confirmPassword'],
+  message: 'Passwords do not match'
 });
 
 export const loginSchema = z.object({
@@ -27,6 +31,29 @@ export const loginSchema = z.object({
 
 export const refreshTokenSchema = z.object({
   refreshToken: z.string().min(1, 'Refresh token is required').optional()
+});
+
+export const verifyOtpSchema = z.object({
+  challengeId: z.string().uuid(),
+  code: z.string().regex(/^\d{6}$/, 'Code must be six digits')
+});
+
+export const forgotPasswordSchema = z.object({
+  email: z.string().email('Invalid email address').toLowerCase()
+});
+
+export const resetPasswordSchema = z.object({
+  challengeId: z.string().uuid(),
+  code: z.string().regex(/^\d{6}$/, 'Code must be six digits'),
+  password: z.string().min(8).regex(/[A-Z]/).regex(/[0-9]/),
+  confirmPassword: z.string()
+}).refine((value) => value.password === value.confirmPassword, {
+  path: ['confirmPassword'],
+  message: 'Passwords do not match'
+});
+
+export const googleIdTokenSchema = z.object({
+  idToken: z.string().min(1, 'Google identity token is required')
 });
 
 export const updateProfileSchema = z.object({
