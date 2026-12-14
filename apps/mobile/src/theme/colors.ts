@@ -1,65 +1,65 @@
+import { controls, radii, radius, sizes, spacing } from './spacing';
+import { fontFamilies, typography } from './typography';
+import { shadows } from './shadows';
+
 export const colors = {
-  navy: '#0A192F',
-  navyDark: '#07101E',
-  navyLight: '#172A45',
-  teal: '#00D1B2',
-  tealLight: '#E6FAF7',
-  cyan: '#00F0FF',
-  slate: '#64748B',
-  slateLight: '#F1F5F9',
-  slateDark: '#334155',
-  cardBg: '#FFFFFF',
-  textPrimary: '#0F172A',
-  textSecondary: '#475569',
-  textMuted: '#94A3B8',
-  textOnNavy: '#E2E8F0',
-  background: '#F8FAFC',
+  // Earthy Modern Primary Palette
+  primary: '#24372D',
+  primaryDark: '#19291F',
+  primaryLight: '#385342',
+  secondary: '#D9E7C5',
+  accent: '#F08A52',
+  accentDark: '#C96030',
+
+  // Surfaces & Backgrounds
+  background: '#F7F5EF',
   surface: '#FFFFFF',
+  surfaceAlt: '#F0EFE8',
+  surfaceMuted: '#E9E6DC',
+
+  // Text
+  textPrimary: '#252820',
+  textSecondary: '#686C61',
+  textMuted: '#898C82',
+  onPrimary: '#FFFFFF',
+  onSecondary: '#252820',
+  onAccent: '#252820',
+
+  // Borders & Overlays
+  border: '#E5E3D9',
+  borderStrong: '#D5D3C9',
+  overlay: 'rgba(25, 41, 31, 0.45)',
+
+  // Semantic
+  success: '#287A4B',
+  successSurface: '#E5F3E9',
+  warning: '#A66A18',
+  warningSurface: '#FFF2D9',
+  danger: '#BA3F3F',
+  dangerSurface: '#FBE9E7',
+  info: '#386B83',
+  infoSurface: '#E8F1F4',
+  white: '#FFFFFF',
+
+  // Legacy aliases preserved for un-migrated screens
+  navy: '#24372D',
+  navyDark: '#19291F',
+  navyLight: '#385342',
+  teal: '#24372D',
+  tealLight: '#D9E7C5',
+  cyan: '#D9E7C5',
+  slate: '#686C61',
+  slateLight: '#F0EFE8',
+  slateDark: '#252820',
+  cardBg: '#FFFFFF',
   surfaceRaised: '#FFFFFF',
-  border: '#E2E8F0',
-  borderStrong: '#CBD5E1',
-  focus: '#5EEAD4',
-  disabled: '#CBD5E1',
-  success: '#10B981',
-  successSurface: '#ECFDF5',
-  warning: '#F59E0B',
-  warningSurface: '#FFFBEB',
-  danger: '#EF4444',
-  dangerSurface: '#FFF1F2',
-  info: '#3B82F6',
-  infoSurface: '#EFF6FF',
-  white: '#FFFFFF'
-};
-
-export const spacing = {
-  xs: 4,
-  sm: 8,
-  md: 16,
-  lg: 24,
-  xl: 32,
-  xxl: 48
+  textOnNavy: '#FFFFFF',
+  focus: '#385342',
+  disabled: '#D5D3C9',
+  saffron: '#F08A52',
+  saffronLight: '#FFF2D9',
+  saffronDark: '#C96030',
+  saffronBorder: '#F08A52'
 } as const;
 
-export const radii = {
-  sm: 6,
-  md: 8,
-  lg: 12,
-  pill: 999
-} as const;
-
-export const typography = {
-  screenTitle: { fontSize: 28, lineHeight: 34, fontWeight: '800' as const },
-  sectionTitle: { fontSize: 18, lineHeight: 24, fontWeight: '700' as const },
-  cardTitle: { fontSize: 16, lineHeight: 22, fontWeight: '700' as const },
-  body: { fontSize: 14, lineHeight: 21, fontWeight: '400' as const },
-  label: { fontSize: 13, lineHeight: 18, fontWeight: '700' as const },
-  helper: { fontSize: 12, lineHeight: 17, fontWeight: '400' as const },
-  badge: { fontSize: 11, lineHeight: 15, fontWeight: '700' as const }
-} as const;
-
-export const controls = {
-  minTouchTarget: 44,
-  inputHeight: 48,
-  buttonHeight: 48
-} as const;
-
+export { spacing, radius, radii, sizes, controls, fontFamilies, typography, shadows };

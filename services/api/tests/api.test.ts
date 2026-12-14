@@ -3,6 +3,7 @@ import { createApp } from '../src/app';
 import { prisma } from '../src/lib/prisma';
 import bcrypt from 'bcryptjs';
 import { UserRole, PostStatus } from '@nxtopp/shared';
+import { RbacBootstrapService } from '../src/modules/rbac/rbac.bootstrap';
 
 const app = createApp();
 
@@ -37,6 +38,8 @@ describe('NxtOpp Core API & Moderation Lifecycle Tests', () => {
     await prisma.user.deleteMany();
 
     const passwordHash = await bcrypt.hash('Password123!', 10);
+    await RbacBootstrapService.ensureBootstrap();
+    const adminSystemRole = await prisma.role.findUniqueOrThrow({ where: { name: 'ADMIN' } });
 
     // Create Category
     const cat = await prisma.category.create({
@@ -54,7 +57,8 @@ describe('NxtOpp Core API & Moderation Lifecycle Tests', () => {
         name: 'Admin User',
         email: 'test.admin@nxtopp.org',
         passwordHash,
-        role: UserRole.ADMIN
+        role: UserRole.ADMIN,
+        roleAssignments: { create: { roleId: adminSystemRole.id } }
       }
     });
     adminId = admin.id;

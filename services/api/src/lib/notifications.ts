@@ -1,15 +1,19 @@
 import { prisma } from './prisma';
 import { NotificationType } from '@nxtopp/shared';
 
-export async function createNotification(params: {
-  userId: string;
-  type: NotificationType | string;
-  title: string;
-  message: string;
-  link?: string;
-}): Promise<void> {
+export async function createNotification(
+  params: {
+    userId: string;
+    type: NotificationType | string;
+    title: string;
+    message: string;
+    link?: string;
+  },
+  txClient?: any
+): Promise<void> {
+  const client = txClient || prisma;
   try {
-    await prisma.notification.create({
+    await client.notification.create({
       data: {
         userId: params.userId,
         type: params.type,

@@ -1,8 +1,11 @@
 import dotenv from 'dotenv';
 import path from 'path';
 
+// Prefer API-specific local settings, then use the repository-level .env as a
+// fallback. Existing process environment variables (for example production
+// secrets injected by the host) retain dotenv's normal higher precedence.
+dotenv.config({ path: path.resolve(__dirname, '../../.env') });
 dotenv.config({ path: path.resolve(__dirname, '../../../../.env') });
-dotenv.config();
 
 function requireJwtSecret(name: 'JWT_ACCESS_SECRET' | 'JWT_REFRESH_SECRET', environment: NodeJS.ProcessEnv): string {
   const value = environment[name];
@@ -16,6 +19,11 @@ function requireJwtSecret(name: 'JWT_ACCESS_SECRET' | 'JWT_REFRESH_SECRET', envi
   }
 
   return value;
+}
+
+function parseBoolean(value: string | undefined, defaultValue: boolean): boolean {
+  if (value === undefined) return defaultValue;
+  return ['true', '1', 'on', 'yes'].includes(value.trim().toLowerCase());
 }
 
 export function getConfig(environment: NodeJS.ProcessEnv = process.env) {
@@ -36,13 +44,20 @@ export function getConfig(environment: NodeJS.ProcessEnv = process.env) {
       refreshExpiresIn: environment.JWT_REFRESH_EXPIRES_IN || '7d'
     },
     corsOrigin: environment.CORS_ORIGIN || '*',
+    auth: {
+      // Keep email OTP enabled by default. Set OTP_ENABLED=false for local/dev flows
+      // where registration should immediately return a session.
+      otpEnabled: parseBoolean(environment.OTP_ENABLED, true)
+    },
     email: {
+      deliveryEnabled: parseBoolean(environment.EMAIL_DELIVERY_ENABLED, true),
       host: environment.SMTP_HOST || 'smtp.gmail.com',
       port: parseInt(environment.SMTP_PORT || '465', 10),
       secure: (environment.SMTP_SECURE || 'true') === 'true',
       user: environment.SMTP_USER || '',
       password: environment.SMTP_PASS || '',
-      from: environment.EMAIL_FROM || environment.SMTP_USER || ''
+      from: environment.EMAIL_FROM || environment.SMTP_USER || '',
+      webAppUrl: (environment.WEB_APP_URL || 'http://localhost:3000').replace(/\/$/, '')
     },
     oauth: {
       stateSecret: environment.OAUTH_STATE_SECRET || '',

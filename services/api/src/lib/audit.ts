@@ -9,9 +9,10 @@ export interface RecordAuditParams {
   metadata?: Record<string, any>;
 }
 
-export async function logAuditEvent(params: RecordAuditParams) {
+export async function logAuditEvent(params: RecordAuditParams, txClient?: any) {
+  const client = txClient || prisma;
   try {
-    return await prisma.auditLog.create({
+    return await client.auditLog.create({
       data: {
         actorId: params.actorId || null,
         action: params.action,
@@ -22,6 +23,10 @@ export async function logAuditEvent(params: RecordAuditParams) {
     });
   } catch (error) {
     console.error('⚠️ Failed to record audit log:', error);
+    if (txClient) {
+      throw error;
+    }
     return null;
   }
 }
+

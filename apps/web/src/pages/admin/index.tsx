@@ -1,333 +1,287 @@
-import React, { useEffect, useState } from 'react';
-import { ApiClient } from '../../lib/api';
-import { useAuth } from '../../lib/auth-context';
+import React, { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
 import {
   ShieldAlert,
-  Users,
-  Award,
-  FileCheck,
-  Activity,
-  UserCheck,
-  UserX,
   RefreshCw,
-  Search,
+  Users,
   CheckCircle,
-  XCircle,
-  Clock
+  Clock,
+  Award,
+  ArrowRight,
+  Compass,
+  FileText,
+  AlertTriangle,
+  UserPlus,
+  ShieldCheck,
+  Mail
 } from 'lucide-react';
-import { format } from 'date-fns';
+import { ApiClient } from '../../lib/api';
+import { useAuth } from '../../lib/auth-context';
+import { usePermissions } from '../../lib/permissions-context';
+import { AppPermission, UserRole } from '@nxtopp/shared';
+import { AdminLayout } from '../../components/admin/AdminLayout';
+import { AdminPageHeader } from '../../components/admin/AdminPageHeader';
+import { AdminStateMessage } from '../../components/admin/AdminStateMessage';
 
-export default function AdminPortal() {
-  const { user, role } = useAuth();
-  const [activeTab, setActiveTab] = useState<'stats' | 'users' | 'ambassadors' | 'posts' | 'audit'>('stats');
-  const [stats, setStats] = useState<any | null>(null);
-  const [users, setUsers] = useState<any[]>([]);
-  const [ambassadors, setAmbassadors] = useState<any[]>([]);
-  const [posts, setPosts] = useState<any[]>([]);
-  const [auditLogs, setAuditLogs] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
+export default function AdminDashboard() {
+  const { role } = useAuth();
+  const { hasPermission, isSuperAdmin } = usePermissions();
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [stats, setStats] = useState<Record<string, number> | null>(null);
 
-  const loadData = async () => {
+  const canViewStats = isSuperAdmin || hasPermission(AppPermission.DASHBOARD_VIEW);
+
+  const loadStats = useCallback(async () => {
+    if (!canViewStats) return;
     setLoading(true);
+    setError(null);
     try {
-      const [statsRes, usersRes, ambRes, postsRes, auditRes] = await Promise.all([
-        ApiClient.getAdminStats(),
-        ApiClient.getAdminUsers(),
-        ApiClient.getAdminAmbassadors(),
-        ApiClient.getAdminPosts(),
-        ApiClient.getAuditLogs()
-      ]);
-
-      if (statsRes.success && statsRes.data) setStats(statsRes.data);
-      if (usersRes.success && usersRes.data) {
-        setUsers(Array.isArray(usersRes.data) ? usersRes.data : (usersRes.data as any).users || []);
+      const res = await ApiClient.getAdminStats();
+      if (res.success && res.data) {
+        setStats(res.data);
+      } else {
+        setError(res.error?.message || 'Unable to load dashboard statistics.');
       }
-      if (ambRes.success && ambRes.data) setAmbassadors(ambRes.data);
-      if (postsRes.success && postsRes.data) {
-        setPosts(Array.isArray(postsRes.data) ? postsRes.data : (postsRes.data as any).posts || []);
-      }
-      if (auditRes.success && auditRes.data) {
-        setAuditLogs(Array.isArray(auditRes.data) ? auditRes.data : (auditRes.data as any).logs || []);
-      }
-    } catch (e) {
-      console.error('Failed to load admin data:', e);
+    } catch {
+      setError('A network error occurred while loading dashboard statistics.');
     } finally {
       setLoading(false);
     }
-  };
+  }, [canViewStats]);
 
   useEffect(() => {
-    if (role === 'ADMIN') {
-      loadData();
+    if ((role === UserRole.ADMIN || role === UserRole.SUPER_ADMIN) && canViewStats) {
+      void loadStats();
     }
-  }, [role]);
+  }, [role, canViewStats, loadStats]);
 
-  if (role !== 'ADMIN') {
-    return (
-      <div className="max-w-md mx-auto my-20 p-8 bg-white rounded-2xl border border-slate-200 text-center space-y-4 shadow-sm">
-        <div className="w-12 h-12 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center mx-auto">
-          <ShieldAlert className="w-6 h-6" />
-        </div>
-        <h2 className="text-xl font-bold text-slate-900">Admin Governance Portal</h2>
-        <p className="text-xs text-slate-500 leading-relaxed">
-          Access is restricted to platform administrators. Use the Persona quick switcher to switch to Admin (`admin@nxtopp.org`).
-        </p>
-      </div>
-    );
-  }
-
-  const handleToggleUserStatus = async (userId: string, currentStatus: string) => {
-    const nextStatus = currentStatus === 'ACTIVE' ? 'SUSPENDED' : 'ACTIVE';
-    try {
-      await ApiClient.updateUserStatus(userId, nextStatus);
-      loadData();
-    } catch (e) {
-      console.error('Failed to update user status:', e);
+  const allMetricCards = [
+    {
+      id: 'users',
+      label: 'Total Users',
+      value: stats?.totalUsers,
+      icon: Users,
+      color: 'text-indigo-600',
+      bg: 'bg-indigo-50 border-indigo-100',
+      href: '/admin/users',
+      permission: AppPermission.USERS_VIEW
+    },
+    {
+      id: 'opportunities_verified',
+      label: 'Verified Opportunities',
+      value: stats?.verifiedPosts,
+      icon: CheckCircle,
+      color: 'text-emerald-600',
+      bg: 'bg-emerald-50 border-emerald-100',
+      href: '/admin/opportunities',
+      permission: AppPermission.OPPORTUNITIES_VIEW
+    },
+    {
+      id: 'opportunities_pending',
+      label: 'Pending Review',
+      value: stats?.pendingSubmissions,
+      icon: Clock,
+      color: 'text-amber-600',
+      bg: 'bg-amber-50 border-amber-100',
+      href: '/admin/opportunities',
+      permission: AppPermission.OPPORTUNITIES_VIEW
+    },
+    {
+      id: 'ambassadors',
+      label: 'Active Ambassadors',
+      value: stats?.activeAmbassadors,
+      icon: Award,
+      color: 'text-teal-600',
+      bg: 'bg-teal-50 border-teal-100',
+      href: '/admin/ambassadors',
+      permission: AppPermission.AMBASSADORS_VIEW
     }
-  };
+  ];
 
-  const handleApproveAmbassador = async (userId: string) => {
-    try {
-      await ApiClient.approveAmbassador(userId);
-      loadData();
-    } catch (e) {
-      console.error('Failed to approve ambassador:', e);
-    }
-  };
+  const metricCards = allMetricCards.filter(
+    (card) => isSuperAdmin || hasPermission(card.permission)
+  );
 
-  const handleOverridePostStatus = async (postId: string, status: string) => {
-    try {
-      await ApiClient.overridePostStatus(postId, status, 'Admin operational override');
-      loadData();
-    } catch (e) {
-      console.error('Override failed:', e);
+  const allQuickNav = [
+    {
+      title: 'Opportunity Moderation',
+      description: 'Review submissions, override publication status, and curate the discovery pipeline.',
+      href: '/admin/opportunities',
+      icon: Compass,
+      badge: stats?.pendingSubmissions !== undefined ? `${stats.pendingSubmissions} pending` : undefined,
+      permission: AppPermission.OPPORTUNITIES_VIEW
+    },
+    {
+      title: 'User Management',
+      description: 'Inspect registered student and ambassador accounts and manage access suspensions.',
+      href: '/admin/users',
+      icon: Users,
+      badge: stats?.totalUsers !== undefined ? `${stats.totalUsers} total` : undefined,
+      permission: AppPermission.USERS_VIEW
+    },
+    {
+      title: 'Ambassador Roster',
+      description: 'Oversee campus representatives, institution affiliations, and ambassador statuses.',
+      href: '/admin/ambassadors',
+      icon: Award,
+      badge: stats?.activeAmbassadors !== undefined ? `${stats.activeAmbassadors} active` : undefined,
+      permission: AppPermission.AMBASSADORS_VIEW
+    },
+    {
+      title: 'Reports Management',
+      description: 'Investigate student dispute submissions, evaluate broken links or inaccuracies, and record decisions.',
+      href: '/admin/reports',
+      icon: AlertTriangle,
+      badge: stats?.pendingReports !== undefined ? `${stats.pendingReports} pending` : undefined,
+      permission: AppPermission.REPORTS_VIEW
+    },
+    {
+      title: 'Staff & Team Access',
+      description: 'Invite administrative staff, manage role memberships, and grant granular permissions.',
+      href: '/admin/staff',
+      icon: UserPlus,
+      permission: AppPermission.STAFF_MANAGEMENT_VIEW
+    },
+    {
+      title: 'Roles & Permissions',
+      description: 'Configure custom operational roles and define fine-grained permission assignments.',
+      href: '/admin/roles',
+      icon: ShieldCheck,
+      permission: AppPermission.ROLES_PERMISSIONS_VIEW
+    },
+    {
+      title: 'Announcements & Email',
+      description: 'Broadcast in-app notifications and branded emails to students, ambassadors, or staff.',
+      href: '/admin/announcements',
+      icon: Mail,
+      permission: AppPermission.USERS_VIEW
+    },
+    {
+      title: 'System Audit Trail',
+      description: 'Review immutable governance audit logs, actor attribution, and operational history.',
+      href: '/admin/audit-logs',
+      icon: FileText,
+      permission: AppPermission.AUDIT_LOGS_VIEW
     }
-  };
+  ];
+
+  const quickNav = allQuickNav.filter(
+    (item) => isSuperAdmin || hasPermission(item.permission)
+  );
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-8">
-      {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <div className="inline-flex items-center gap-2 px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 text-xs font-bold mb-2">
-            <ShieldAlert className="w-3.5 h-3.5" /> Platform Governance
-          </div>
-          <h1 className="text-3xl font-extrabold text-slate-900 tracking-tight">
-            Admin Console & Audit Trail
-          </h1>
-          <p className="text-sm text-slate-500 mt-1">
-            Oversee user accounts, ambassador rosters, discovery overrides, and immutable audit logs.
-          </p>
-        </div>
+    <div className="space-y-8">
+      <AdminPageHeader
+        title="Admin Dashboard & Overview"
+        description="Monitor system-wide metrics, moderation pipeline, and platform governance activities."
+        badge={
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-bold text-indigo-700 border border-indigo-200">
+            <ShieldAlert className="w-3.5 h-3.5" aria-hidden="true" /> Platform Governance
+          </span>
+        }
+        actions={
+          <button
+            type="button"
+            onClick={() => void loadStats()}
+            disabled={loading}
+            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors shadow-sm disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
+            Refresh Metrics
+          </button>
+        }
+      />
 
-        {/* Tab Buttons */}
-        <div className="flex bg-slate-100 p-1 rounded-xl border border-slate-200">
-          {[
-            { id: 'stats', label: 'Metrics' },
-            { id: 'users', label: `Users (${users.length})` },
-            { id: 'ambassadors', label: `Ambassadors (${ambassadors.length})` },
-            { id: 'posts', label: `All Posts (${posts.length})` },
-            { id: 'audit', label: 'Audit Logs' }
-          ].map((t) => (
-            <button
-              key={t.id}
-              onClick={() => setActiveTab(t.id as any)}
-              className={`px-4 py-2 rounded-lg text-xs font-bold transition-all ${
-                activeTab === t.id ? 'bg-white text-navy shadow-sm' : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              {t.label}
-            </button>
-          ))}
+      {error && (
+        <div role="alert" className="flex items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">
+          <span>{error}</span>
+          <button
+            type="button"
+            onClick={() => void loadStats()}
+            className="font-bold underline hover:no-underline"
+          >
+            Retry
+          </button>
         </div>
+      )}
+
+      {/* Metric Cards Grid */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        {metricCards.map(({ label, value, icon: Icon, color, bg, href }) => (
+          <Link
+            key={label}
+            href={href}
+            className="group block bg-white p-5 rounded-2xl border border-slate-200 shadow-sm hover:border-indigo-300 hover:shadow-md transition-all"
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">{label}</span>
+              <div className={`p-2 rounded-xl border ${bg} ${color}`}>
+                <Icon className="w-4 h-4" aria-hidden="true" />
+              </div>
+            </div>
+            <div className="text-3xl font-extrabold text-slate-900 mt-3 tracking-tight">
+              {loading && value === undefined ? (
+                <span className="text-slate-300">…</span>
+              ) : (
+                value ?? 0
+              )}
+            </div>
+            <div className="mt-3 flex items-center text-xs font-semibold text-indigo-600 group-hover:text-indigo-700">
+              <span>View details</span>
+              <ArrowRight className="w-3 h-3 ml-1 group-hover:translate-x-0.5 transition-transform" aria-hidden="true" />
+            </div>
+          </Link>
+        ))}
       </div>
 
-      {/* Metrics View */}
-      {activeTab === 'stats' && (
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-          {[
-            { label: 'Total Users', value: stats?.totalUsers || 0, icon: Users, color: 'text-blue-600' },
-            { label: 'Verified Discoveries', value: stats?.verifiedPosts || 0, icon: CheckCircle, color: 'text-emerald-600' },
-            { label: 'Pending Review', value: stats?.pendingSubmissions || 0, icon: Clock, color: 'text-amber-600' },
-            { label: 'Active Ambassadors', value: stats?.activeAmbassadors || 0, icon: Award, color: 'text-teal-600' }
-          ].map((m, i) => (
-            <div key={i} className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold text-slate-500">{m.label}</span>
-                <m.icon className={`w-4 h-4 ${m.color}`} />
-              </div>
-              <div className="text-2xl font-extrabold text-slate-900">{m.value}</div>
-            </div>
-          ))}
-        </div>
-      )}
-
-      {/* Users Table */}
-      {activeTab === 'users' && (
-        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-          <table className="min-w-full divide-y divide-slate-200 text-xs">
-            <thead className="bg-slate-50">
-              <tr>
-                <th className="px-6 py-3 text-left font-bold text-slate-500 uppercase">User</th>
-                <th className="px-6 py-3 text-left font-bold text-slate-500 uppercase">Role</th>
-                <th className="px-6 py-3 text-left font-bold text-slate-500 uppercase">Status</th>
-                <th className="px-6 py-3 text-left font-bold text-slate-500 uppercase">Registered</th>
-                <th className="px-6 py-3 text-right font-bold text-slate-500 uppercase">Action</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-200">
-              {users.map((u) => (
-                <tr key={u.id} className="hover:bg-slate-50">
-                  <td className="px-6 py-4">
-                    <div className="font-bold text-slate-900">{u.name}</div>
-                    <div className="text-slate-400">{u.email}</div>
-                  </td>
-                  <td className="px-6 py-4">
-                    <span className="bg-slate-100 font-bold px-2 py-0.5 rounded text-[11px]">
-                      {u.role}
-                    </span>
-                  </td>
-                  <td className="px-6 py-4">
-                    <span className={`font-bold px-2 py-0.5 rounded text-[11px] ${
-                      u.status === 'ACTIVE' ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'
-                    }`}>
-                      {u.status}
-                    </span>
-                  </td>
-                  <td className="px-6 py-4 text-slate-500">
-                    {format(new Date(u.createdAt), 'dd MMM yyyy')}
-                  </td>
-                  <td className="px-6 py-4 text-right">
-                    <button
-                      onClick={() => handleToggleUserStatus(u.id, u.status)}
-                      className={`font-bold px-3 py-1 rounded text-xs transition-all ${
-                        u.status === 'ACTIVE'
-                          ? 'bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200'
-                          : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200'
-                      }`}
-                    >
-                      {u.status === 'ACTIVE' ? 'Suspend' : 'Activate'}
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-
-      {/* Ambassadors List */}
-      {activeTab === 'ambassadors' && (
-        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden divide-y divide-slate-100">
-          {ambassadors.map((a) => (
-            <div key={a.id} className="p-6 flex items-center justify-between">
-              <div>
-                <h4 className="font-bold text-slate-900">{a.name}</h4>
-                <div className="text-xs text-slate-500">{a.email} • {a.institution || 'Independent'}</div>
-                <div className="text-xs text-teal-600 font-semibold mt-1">
-                  {a.verificationsCount || 0} verifications completed
-                </div>
-              </div>
-              <div>
-                {a.status === 'PENDING_AMBASSADOR' ? (
-                  <button
-                    onClick={() => handleApproveAmbassador(a.id)}
-                    className="bg-teal-500 hover:bg-teal-600 text-navy-950 font-bold px-4 py-2 rounded-lg text-xs shadow-sm"
-                  >
-                    Approve Ambassador
-                  </button>
-                ) : (
-                  <span className="bg-emerald-50 text-emerald-700 font-bold px-3 py-1 rounded-full text-xs">
-                    Active Ambassador
-                  </span>
-                )}
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-
-      {/* Posts Moderation Overrides */}
-      {activeTab === 'posts' && (
-        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-          <table className="min-w-full divide-y divide-slate-200 text-xs">
-            <thead className="bg-slate-50">
-              <tr>
-                <th className="px-6 py-3 text-left font-bold text-slate-500 uppercase">Opportunity</th>
-                <th className="px-6 py-3 text-left font-bold text-slate-500 uppercase">Type</th>
-                <th className="px-6 py-3 text-left font-bold text-slate-500 uppercase">Status</th>
-                <th className="px-6 py-3 text-right font-bold text-slate-500 uppercase">Admin Override</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-200">
-              {posts.map((p) => (
-                <tr key={p.id} className="hover:bg-slate-50">
-                  <td className="px-6 py-4">
-                    <div className="font-bold text-slate-900">{p.title}</div>
-                    <div className="text-slate-400">by {p.organizer}</div>
-                  </td>
-                  <td className="px-6 py-4 font-semibold text-slate-600">{p.type}</td>
-                  <td className="px-6 py-4">
-                    <span className="bg-slate-100 font-bold px-2 py-0.5 rounded text-[11px]">
-                      {p.status}
-                    </span>
-                  </td>
-                  <td className="px-6 py-4 text-right space-x-2">
-                    {p.status !== 'APPROVED' && (
-                      <button
-                        onClick={() => handleOverridePostStatus(p.id, 'APPROVED')}
-                        className="bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-bold px-2.5 py-1 rounded border border-emerald-200 text-xs"
-                      >
-                        Publish
-                      </button>
+      {/* Quick Navigation Hub */}
+      <div className="space-y-4">
+        <h2 className="text-lg font-bold text-slate-900 tracking-tight">
+          Governance & Management Workspaces
+        </h2>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {quickNav.map((card) => {
+            const Icon = card.icon;
+            return (
+              <Link
+                key={card.href}
+                href={card.href}
+                className="group flex flex-col justify-between p-5 bg-white rounded-2xl border border-slate-200 shadow-sm hover:border-indigo-400 hover:shadow-md transition-all"
+              >
+                <div>
+                  <div className="flex items-center justify-between mb-2">
+                    <div className="flex items-center gap-2.5">
+                      <div className="p-2 rounded-xl bg-slate-100 text-slate-700 group-hover:bg-indigo-50 group-hover:text-indigo-600 transition-colors">
+                        <Icon className="w-5 h-5" aria-hidden="true" />
+                      </div>
+                      <h3 className="font-bold text-slate-900 text-base group-hover:text-indigo-600 transition-colors">
+                        {card.title}
+                      </h3>
+                    </div>
+                    {card.badge && (
+                      <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 group-hover:bg-indigo-50 group-hover:text-indigo-700">
+                        {card.badge}
+                      </span>
                     )}
-                    {p.status !== 'REJECTED' && (
-                      <button
-                        onClick={() => handleOverridePostStatus(p.id, 'REJECTED')}
-                        className="bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold px-2.5 py-1 rounded border border-rose-200 text-xs"
-                      >
-                        Reject
-                      </button>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-
-      {/* Append-Only Audit Trail */}
-      {activeTab === 'audit' && (
-        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden divide-y divide-slate-100">
-          <div className="p-4 bg-slate-50 font-bold text-xs text-slate-600 flex justify-between">
-            <span>Immutable Application Audit Log</span>
-            <span>Append-Only</span>
-          </div>
-          {auditLogs.map((log) => (
-            <div key={log.id} className="p-4 flex items-center justify-between text-xs hover:bg-slate-50">
-              <div className="space-y-1">
-                <div className="flex items-center gap-2">
-                  <span className="font-mono font-bold text-navy-900 bg-slate-100 px-2 py-0.5 rounded text-[11px]">
-                    {log.action}
-                  </span>
-                  <span className="text-slate-500">
-                    Entity: {log.entityType} ({log.entityId})
-                  </span>
-                </div>
-                {log.metadata && (
-                  <div className="text-slate-500 font-mono text-[11px]">
-                    {typeof log.metadata === 'string' ? log.metadata : JSON.stringify(log.metadata)}
                   </div>
-                )}
-              </div>
-              <div className="text-right text-slate-400 shrink-0 ml-4">
-                {format(new Date(log.createdAt), 'dd MMM yyyy, HH:mm')}
-              </div>
-            </div>
-          ))}
+                  <p className="text-xs text-slate-500 leading-relaxed">
+                    {card.description}
+                  </p>
+                </div>
+                <div className="mt-4 pt-3 border-t border-slate-100 flex items-center text-xs font-semibold text-indigo-600 group-hover:text-indigo-700">
+                  <span>Open workspace</span>
+                  <ArrowRight className="w-3.5 h-3.5 ml-1 group-hover:translate-x-1 transition-transform" aria-hidden="true" />
+                </div>
+              </Link>
+            );
+          })}
         </div>
-      )}
+      </div>
     </div>
   );
 }
+
+AdminDashboard.getLayout = function getLayout(page: React.ReactElement) {
+  return <AdminLayout>{page}</AdminLayout>;
+};

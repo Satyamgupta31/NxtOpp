@@ -1,11 +1,28 @@
 import { Request, Response, NextFunction } from 'express';
 import { DiscoveryPostDto, PaginatedResponse } from '@nxtopp/shared';
 import { PostsService } from './posts.service';
+import { RecommendationsService } from '../recommendations/recommendations.service';
 
 export class PostsController {
+  static async getRecommendations(req: Request, res: Response, next: NextFunction) {
+    try {
+      const result = await RecommendationsService.getPersonalizedFeed(
+        req.user!.id,
+        req.query as any
+      );
+      res.status(200).json(result);
+    } catch (error) {
+      next(error);
+    }
+  }
+
   static async getPosts(req: Request, res: Response, next: NextFunction) {
     try {
-      const result = await PostsService.getPosts(req.query as any);
+      const result = await PostsService.getPosts(
+        req.query as any,
+        req.user?.id,
+        req.user?.role as any
+      );
       const response: PaginatedResponse<DiscoveryPostDto> = {
         success: true,
         data: result.posts,
@@ -19,7 +36,11 @@ export class PostsController {
 
   static async getPostById(req: Request, res: Response, next: NextFunction) {
     try {
-      const post = await PostsService.getPostById(req.params.id);
+      const post = await PostsService.getPostById(
+        req.params.id,
+        req.user?.id,
+        req.user?.role as any
+      );
       res.status(200).json({
         success: true,
         data: post

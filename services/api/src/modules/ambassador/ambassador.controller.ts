@@ -29,8 +29,8 @@ export class AmbassadorController {
   static async approveSubmission(req: Request, res: Response, next: NextFunction) {
     try {
       const result = await AmbassadorService.approveSubmission(
-        req.params.id,
         req.user!.id,
+        req.params.id,
         req.body
       );
       res.status(200).json({
@@ -45,9 +45,9 @@ export class AmbassadorController {
   static async rejectSubmission(req: Request, res: Response, next: NextFunction) {
     try {
       const result = await AmbassadorService.rejectSubmission(
-        req.params.id,
         req.user!.id,
-        req.body.comments
+        req.params.id,
+        { comments: req.body.comments || req.body.reason }
       );
       res.status(200).json({
         success: true,
@@ -61,9 +61,9 @@ export class AmbassadorController {
   static async requestChanges(req: Request, res: Response, next: NextFunction) {
     try {
       const result = await AmbassadorService.requestChanges(
-        req.params.id,
         req.user!.id,
-        req.body.comments
+        req.params.id,
+        { comments: req.body.comments }
       );
       res.status(200).json({
         success: true,
@@ -89,8 +89,8 @@ export class AmbassadorController {
   static async reviewUpdate(req: Request, res: Response, next: NextFunction) {
     try {
       const result = await AmbassadorService.reviewUpdateSuggestion(
-        req.params.id,
         req.user!.id,
+        req.params.id,
         req.body
       );
       res.status(200).json({

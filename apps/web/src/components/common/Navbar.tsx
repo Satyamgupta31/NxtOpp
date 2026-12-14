@@ -31,10 +31,9 @@ export const Navbar: React.FC = () => {
   const fetchUnread = async () => {
     if (!user) return;
     try {
-      const res = await ApiClient.getNotifications();
+      const res = await ApiClient.getUnreadNotificationCount();
       if (res.success && res.data) {
-        const count = res.data.filter((n) => !n.readAt).length;
-        setUnreadCount(count);
+        setUnreadCount(res.data.unreadCount);
       }
     } catch {
       // Ignore
@@ -55,9 +54,6 @@ export const Navbar: React.FC = () => {
       <div className="bg-[#0B1F44] text-white text-xs py-1.5 px-4">
         <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <span className="inline-flex items-center gap-1 bg-blue-500/20 text-blue-200 px-2 py-0.5 rounded text-[11px] font-medium border border-blue-400/30">
-              <Sparkles className="w-3 h-3" /> MVP Live
-            </span>
             <span className="text-slate-300 hidden sm:inline">
               Community-Powered Academic & Career Discovery Platform
             </span>
@@ -255,7 +251,14 @@ export const Navbar: React.FC = () => {
                     </div>
                   )}
                 </div>
-              ) : null}
+              ) : (
+                <Link
+                  href="/login"
+                  className="inline-flex items-center px-4 py-2 rounded-xl text-sm font-semibold text-white bg-[#173B8F] hover:bg-[#0B1F44] transition-all shadow-sm"
+                >
+                  Login
+                </Link>
+              )}
 
               {/* Mobile Menu Button */}
               <button
@@ -306,6 +309,15 @@ export const Navbar: React.FC = () => {
             >
               My Submissions
             </Link>
+            {!user && (
+              <Link
+                href="/login"
+                onClick={() => setMobileMenuOpen(false)}
+                className="block px-3 py-2 rounded-lg text-sm font-semibold text-white bg-[#173B8F]"
+              >
+                Login
+              </Link>
+            )}
             {(role === 'AMBASSADOR' || role === 'ADMIN') && (
               <Link
                 href="/ambassador"

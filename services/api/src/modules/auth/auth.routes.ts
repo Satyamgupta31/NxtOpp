@@ -2,9 +2,21 @@ import { Router } from 'express';
 import { AuthController } from './auth.controller';
 import { validateBody } from '../../middleware/validate';
 import { authenticate } from '../../middleware/auth';
-import { registerSchema, loginSchema, refreshTokenSchema, verifyOtpSchema, forgotPasswordSchema, resetPasswordSchema, googleIdTokenSchema } from '@nxtopp/shared';
+import {
+  registerSchema,
+  loginSchema,
+  refreshTokenSchema,
+  verifyOtpSchema,
+  forgotPasswordSchema,
+  resetPasswordSchema,
+  googleIdTokenSchema,
+  acceptInvitationSchema
+} from '@nxtopp/shared';
 
 const router = Router();
+
+router.get('/invitations/verify', AuthController.verifyInvitation);
+router.post('/invitations/accept', validateBody(acceptInvitationSchema), AuthController.acceptInvitation);
 
 router.post('/register', validateBody(registerSchema), AuthController.register);
 router.post('/login', validateBody(loginSchema), AuthController.login);

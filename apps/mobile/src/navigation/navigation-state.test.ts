@@ -15,6 +15,14 @@ describe('student navigation state', () => {
     expect(navigationReducer(contributions, { type: 'GO_BACK' })).toEqual(profile);
   });
 
+  it('opens notifications and returns to the originating tab', () => {
+    const home = navigationReducer(initialNavigationState, { type: 'RESET_TAB', tab: 'Home' });
+    const notifications = navigationReducer(home, { type: 'PUSH_NOTIFICATIONS' });
+    expect(notifications.stack[1]).toEqual({ name: 'Notifications' });
+    expect(getActiveTab(notifications)).toBe('Home');
+    expect(navigationReducer(notifications, { type: 'GO_BACK' })).toEqual(home);
+  });
+
   it('never pops the root tab', () => {
     expect(navigationReducer(initialNavigationState, { type: 'GO_BACK' })).toEqual(initialNavigationState);
   });

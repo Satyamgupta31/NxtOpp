@@ -7,6 +7,7 @@ import { UserRole, UserStatus, AuditAction, AuthResponse, UserDto } from '@nxtop
 import { SessionService } from './session.service';
 import { AuthChallengePurpose, OtpChallengeService } from './otp.service';
 import { getEmailDeliveryProvider } from './email-delivery';
+import { env } from '../../config/env';
 
 function sanitizeUser(user: any): UserDto {
   return {
@@ -65,7 +66,7 @@ export class AuthService {
         name: data.name,
         email: data.email.toLowerCase(),
         passwordHash,
-        emailVerifiedAt: null,
+        emailVerifiedAt: env.auth.otpEnabled && env.email.deliveryEnabled ? null : new Date(),
         role: requestedRole,
         status: initialStatus,
         profile: {
@@ -90,6 +91,11 @@ export class AuthService {
       entityId: user.id,
       metadata: { email: user.email, name: user.name, initialStatus }
     });
+
+    if (!env.auth.otpEnabled || !env.email.deliveryEnabled) {
+      const session = await SessionService.create({ userId: user.id, email: user.email, role: user.role as UserRole });
+      return { user: sanitizeUser(user), ...session };
+    }
 
     const challenge = await OtpChallengeService.issue({
       userId: user.id,
@@ -129,7 +135,7 @@ export class AuthService {
       throw new AppError(403, 'ACCOUNT_SUSPENDED', 'Your account has been suspended. Please contact support.');
     }
 
-    if (!user.emailVerifiedAt) {
+    if (env.auth.otpEnabled && env.email.deliveryEnabled && !user.emailVerifiedAt) {
       throw new AppError(403, 'EMAIL_NOT_VERIFIED', 'Please verify your email address before signing in.');
     }
 
@@ -194,6 +200,7 @@ export class AuthService {
   }
 
   static async resendVerification(challengeId: string) {
+    if (!env.email.deliveryEnabled) return { sent: true };
     const existing = await prisma.authChallenge.findUnique({ where: { id: challengeId } });
     if (!existing || existing.purpose !== AuthChallengePurpose.EMAIL_VERIFICATION) {
       throw new AppError(400, 'OTP_INVALID', 'The verification request is invalid or no longer available.');
@@ -206,6 +213,7 @@ export class AuthService {
   }
 
   static async requestPasswordReset(email: string) {
+    if (!env.email.deliveryEnabled) return { sent: true };
     const user = await prisma.user.findUnique({ where: { email: email.toLowerCase() } });
     if (!user) return { sent: true };
     const challenge = await OtpChallengeService.issue({ userId: user.id, email: user.email, purpose: AuthChallengePurpose.PASSWORD_RESET });

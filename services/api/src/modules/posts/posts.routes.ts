@@ -7,12 +7,14 @@ import {
   updatePostSchema,
   createReportSchema,
   createUpdateSuggestionSchema,
-  queryPostsSchema
+  queryPostsSchema,
+  queryRecommendationsSchema
 } from '@nxtopp/shared';
 
 const router = Router();
 
 router.get('/', optionalAuthenticate, validateQuery(queryPostsSchema), PostsController.getPosts);
+router.get('/recommendations', authenticate, validateQuery(queryRecommendationsSchema), PostsController.getRecommendations);
 router.get('/:id', optionalAuthenticate, PostsController.getPostById);
 
 router.post('/check-duplicate', authenticate, PostsController.checkDuplicate);

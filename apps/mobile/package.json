@@ -6,16 +6,19 @@
   "scripts": {
     "start": "react-native start",
     "android": "react-native run-android",
-    "ios": "react-native run-ios"
+    "ios": "react-native run-ios",
+    "test": "jest"
   },
   "dependencies": {
     "@babel/runtime": "^7.20.0",
     "@nxtopp/shared": "*",
     "@react-native-google-signin/google-signin": "^13.3.1",
     "date-fns": "^3.6.0",
+    "lucide-react-native": "^1.81.0",
     "react": "18.2.0",
     "react-native": "0.74.5",
-    "react-native-keychain": "^10.0.0"
+    "react-native-keychain": "^10.0.0",
+    "react-native-svg": "^15.4.0"
   },
   "devDependencies": {
     "@react-native/babel-preset": "0.74.87",

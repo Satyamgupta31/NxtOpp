@@ -22,6 +22,8 @@ interface AuthContextValue {
   googleLogin: (idToken: string) => Promise<boolean>;
   googleLink: (idToken: string) => Promise<boolean>;
   logout: () => Promise<void>;
+  updateUser: (user: UserDto) => void;
+  refreshCurrentUser: () => Promise<UserDto | null>;
   clearError: () => void;
 }
 
@@ -105,9 +107,14 @@ export const AuthProvider: React.FC<React.PropsWithChildren> = ({ children }) =>
     setError(null);
     try {
       const response = await MobileApi.register({ name, email, password, confirmPassword });
-      if (!response.success || !response.data?.challengeId) {
+      if (!response.success || !response.data) {
         setError(responseError(response));
         return { ok: false };
+      }
+      if (response.data.refreshToken && response.data.accessToken && response.data.user) {
+        await persistAuthResponse(response as any);
+        setUser(response.data.user);
+        setStatus('authenticated');
       }
       return { ok: true, challengeId: response.data.challengeId };
     } catch {
@@ -148,10 +155,27 @@ export const AuthProvider: React.FC<React.PropsWithChildren> = ({ children }) =>
     setUser(null);
     setError(null);
     try {
-      await MobileApi.logout();
+      await MobileApi.logout().catch(() => undefined);
     } finally {
       clearTokens();
       await clearStoredRefreshToken().catch(() => undefined);
+    }
+  }, []);
+
+  const updateUser = useCallback((updatedUser: UserDto) => {
+    setUser(updatedUser);
+  }, []);
+
+  const refreshCurrentUser = useCallback(async (): Promise<UserDto | null> => {
+    try {
+      const response = await MobileApi.getMe();
+      if (response.success && response.data) {
+        setUser(response.data);
+        return response.data;
+      }
+      return null;
+    } catch {
+      return null;
     }
   }, []);
 
@@ -169,9 +193,11 @@ export const AuthProvider: React.FC<React.PropsWithChildren> = ({ children }) =>
       googleLogin,
       googleLink,
       logout,
+      updateUser,
+      refreshCurrentUser,
       clearError: () => setError(null)
     }),
-    [status, user, error, login, register, verifyEmail, resendVerification, forgotPassword, resetPassword, googleLogin, googleLink, logout]
+    [status, user, error, login, register, verifyEmail, resendVerification, forgotPassword, resetPassword, googleLogin, googleLink, logout, updateUser, refreshCurrentUser]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

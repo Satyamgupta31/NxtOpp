@@ -440,27 +440,32 @@ export class PostsService {
     postId: string,
     data: { reason: ReportReason; description: string }
   ): Promise<any> {
-    const post = await prisma.discoveryPost.findUnique({ where: { id: postId } });
-    if (!post) throw new AppError(404, 'POST_NOT_FOUND', 'Discovery post not found');
+    return prisma.$transaction(async (tx) => {
+      const post = await tx.discoveryPost.findUnique({ where: { id: postId } });
+      if (!post) throw new AppError(404, 'POST_NOT_FOUND', 'Discovery post not found');
 
-    const report = await prisma.report.create({
-      data: {
-        postId,
-        reportedById: userId,
-        reason: data.reason,
-        description: data.description.trim()
-      }
+      const report = await tx.report.create({
+        data: {
+          postId,
+          reportedById: userId,
+          reason: data.reason,
+          description: data.description.trim()
+        }
+      });
+
+      await logAuditEvent(
+        {
+          actorId: userId,
+          action: AuditAction.USER_REPORTED_POST,
+          entityType: 'Report',
+          entityId: report.id,
+          metadata: { postId, reason: data.reason }
+        },
+        tx
+      );
+
+      return report;
     });
-
-    await logAuditEvent({
-      actorId: userId,
-      action: AuditAction.USER_REPORTED_POST,
-      entityType: 'Report',
-      entityId: report.id,
-      metadata: { postId, reason: data.reason }
-    });
-
-    return report;
   }
 
   static async suggestUpdate(

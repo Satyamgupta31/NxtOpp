@@ -3,6 +3,7 @@ import { AuthService } from './auth.service';
 import { AppError } from '../../middleware/error';
 import { env } from '../../config/env';
 import { OAuthService } from './oauth.service';
+import { RbacService } from '../rbac/rbac.service';
 
 function getCookie(req: Request, name: string): string | undefined {
   const cookie = req.headers.cookie;
@@ -214,6 +215,25 @@ export class AuthController {
 
   static async unlinkIdentity(req: Request, res: Response, next: NextFunction) {
     try { res.status(200).json({ success: true, data: await AuthService.unlinkIdentity(req.user!.id, String(req.params.provider).toUpperCase()) }); } catch (error) { next(error); }
+  }
+
+  static async verifyInvitation(req: Request, res: Response, next: NextFunction) {
+    try {
+      const token = req.query.token as string;
+      const result = await RbacService.verifyInvitationToken(token);
+      res.status(200).json({ success: true, data: result });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  static async acceptInvitation(req: Request, res: Response, next: NextFunction) {
+    try {
+      const result = await RbacService.acceptStaffInvitation(req.body);
+      AuthController.sendAuthResponse(req, res, 201, result);
+    } catch (error) {
+      next(error);
+    }
   }
 }
 

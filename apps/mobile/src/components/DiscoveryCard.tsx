@@ -1,184 +1,216 @@
 import React from 'react';
-import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
-import { DiscoveryPostDto } from '@nxtopp/shared';
-import { colors, controls, radii, spacing, typography } from '../theme/colors';
-import { VerifiedBadge } from './VerifiedBadge';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { Bookmark, Check, Clock, Sparkles } from 'lucide-react-native';
+import { DiscoveryPostDto, EligibilityState } from '@nxtopp/shared';
 import { format } from 'date-fns';
+import { colors, radius, sizes, spacing } from '../theme';
+import { AppBadge, AppCard, AppDivider, AppText } from './ui';
+import { VerifiedBadge } from './VerifiedBadge';
 
 interface DiscoveryCardProps {
   post: DiscoveryPostDto;
   onPress: () => void;
   onSave?: () => void;
   isSaved?: boolean;
+  matchReason?: string;
+  urgencyLabel?: string;
+  eligibilityState?: EligibilityState;
 }
 
-export const DiscoveryCard: React.FC<DiscoveryCardProps> = ({ post, onPress, onSave, isSaved }) => {
+export const DiscoveryCard: React.FC<DiscoveryCardProps> = ({
+  post,
+  onPress,
+  onSave,
+  isSaved,
+  matchReason,
+  urgencyLabel,
+  eligibilityState
+}) => {
   const formattedDeadline = post.deadline
     ? format(new Date(post.deadline), 'dd MMM yyyy')
     : 'Ongoing / Rolling';
 
   return (
-    <TouchableOpacity
-      accessibilityRole="button"
+    <AppCard
+      variant="elevated"
+      padding="md"
+      shadow="sm"
+      onPress={onPress}
       accessibilityLabel={`Open opportunity ${post.title}`}
       style={styles.card}
-      onPress={onPress}
-      activeOpacity={0.85}
     >
       <View style={styles.header}>
         <View style={styles.badgeGroup}>
-          <View style={styles.typeBadge}>
-            <Text style={styles.typeText}>{post.type.replace('_', ' ')}</Text>
-          </View>
-          {post.mode && (
-            <View style={styles.modeBadge}>
-              <Text style={styles.modeText}>{post.mode}</Text>
-            </View>
-          )}
+          <AppBadge label={post.type.replace('_', ' ')} variant="info" size="sm" />
+          {post.mode ? (
+            <AppBadge label={post.mode} variant="neutral" size="sm" />
+          ) : null}
+          {eligibilityState === EligibilityState.ELIGIBLE ? (
+            <AppBadge
+              label="Eligible"
+              variant="success"
+              size="sm"
+              icon={<Check size={11} color={colors.success} strokeWidth={2.5} />}
+            />
+          ) : null}
+          {urgencyLabel ? (
+            <AppBadge
+              label={urgencyLabel}
+              variant="warning"
+              size="sm"
+              icon={<Clock size={11} color={colors.warning} strokeWidth={2.2} />}
+            />
+          ) : null}
         </View>
-        {post.status === 'APPROVED' && (
-          <VerifiedBadge ambassadorName={post.verification?.ambassador?.name} size="sm" />
-        )}
+
+        {post.status === 'APPROVED' ? (
+          <View style={styles.verifiedRow}>
+            <VerifiedBadge ambassadorName={post.verification?.ambassador?.name} size="sm" />
+          </View>
+        ) : null}
+
+        {eligibilityState === EligibilityState.UNKNOWN ? (
+          <View style={styles.eligibilityCheckRow}>
+            <AppBadge label="Check eligibility details" variant="neutral" size="sm" />
+          </View>
+        ) : null}
       </View>
 
-      <Text style={styles.title} numberOfLines={2}>
+      {matchReason ? (
+        <View style={styles.matchBanner}>
+          <Sparkles size={12} color={colors.primary} strokeWidth={2} />
+          <AppText variant="caption" color="onSecondary" style={styles.matchText}>
+            {matchReason}
+          </AppText>
+        </View>
+      ) : null}
+
+      <AppText variant="cardTitle" color="textPrimary" numberOfLines={2} style={styles.title}>
         {post.title}
-      </Text>
+      </AppText>
 
-      <Text style={styles.organizer} numberOfLines={1}>
+      <AppText variant="label" color="primaryLight" numberOfLines={1} style={styles.organizer}>
         by {post.organizer}
-      </Text>
+      </AppText>
 
-      <Text style={styles.description} numberOfLines={2}>
+      <AppText variant="bodySmall" color="textSecondary" numberOfLines={2} style={styles.description}>
         {post.description}
-      </Text>
+      </AppText>
+
+      <AppDivider verticalSpacing={spacing.s8} />
 
       <View style={styles.footer}>
         <View style={styles.metaItem}>
-          <Text style={styles.metaLabel}>Deadline:</Text>
-          <Text style={styles.metaValue}>{formattedDeadline}</Text>
+          <AppText variant="bodySmall" color="textMuted">
+            Deadline:
+          </AppText>
+          <AppText variant="label" color="textPrimary">
+            {formattedDeadline}
+          </AppText>
         </View>
 
-        {onSave && (
-          <TouchableOpacity
+        {onSave ? (
+          <Pressable
             accessibilityRole="button"
             accessibilityLabel={isSaved ? `Remove ${post.title} from saved` : `Save ${post.title}`}
             accessibilityState={{ selected: Boolean(isSaved) }}
-            style={styles.saveBtn}
+            style={({ pressed }) => [
+              styles.saveBtn,
+              isSaved && styles.saveBtnActive,
+              pressed && styles.saveBtnPressed
+            ]}
             onPress={onSave}
           >
-            <Text style={[styles.saveIcon, isSaved && styles.saveIconActive]}>
-              {isSaved ? '★ Saved' : '☆ Save'}
-            </Text>
-          </TouchableOpacity>
-        )}
+            <Bookmark
+              size={14}
+              color={isSaved ? colors.accentDark : colors.textSecondary}
+              fill={isSaved ? colors.accent : 'transparent'}
+              strokeWidth={2}
+            />
+            <AppText
+              variant="label"
+              color={isSaved ? 'accentDark' : 'textSecondary'}
+            >
+              {isSaved ? 'Saved' : 'Save'}
+            </AppText>
+          </Pressable>
+        ) : null}
       </View>
-    </TouchableOpacity>
+    </AppCard>
   );
 };
 
 const styles = StyleSheet.create({
   card: {
-    backgroundColor: colors.surface,
-    borderRadius: radii.lg,
-    padding: spacing.md,
-    marginBottom: 12,
-    borderWidth: 1,
-    borderColor: colors.border,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 3,
-    elevation: 2
+    marginBottom: spacing.s12
   },
   header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 10
+    flexDirection: 'column',
+    alignItems: 'stretch',
+    marginBottom: spacing.s8
   },
   badgeGroup: {
     flexDirection: 'row',
-    gap: 6
+    flexWrap: 'wrap',
+    gap: spacing.s8
   },
-  typeBadge: {
-    backgroundColor: colors.infoSurface,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 6
+  verifiedRow: {
+    marginTop: spacing.s8
   },
-  typeText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: '#2563EB',
-    textTransform: 'uppercase'
+  eligibilityCheckRow: {
+    marginTop: spacing.s8
   },
-  modeBadge: {
-    backgroundColor: colors.slateLight,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 6
+  matchBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: spacing.s4,
+    backgroundColor: colors.secondary,
+    borderRadius: radius.xs,
+    paddingHorizontal: spacing.s8,
+    paddingVertical: spacing.s4,
+    marginBottom: spacing.s8
   },
-  modeText: {
-    fontSize: 11,
-    color: '#4B5563',
+  matchText: {
     fontWeight: '600'
   },
   title: {
-    ...typography.cardTitle,
-    color: colors.textPrimary,
-    lineHeight: 22,
-    marginBottom: 4
+    minWidth: 0,
+    marginBottom: spacing.s4
   },
   organizer: {
-    ...typography.body,
-    fontWeight: '600',
-    color: colors.teal,
-    marginBottom: 8
+    marginBottom: spacing.s8
   },
   description: {
-    fontSize: 13,
-    color: colors.textSecondary,
-    lineHeight: 18,
-    marginBottom: 12
+    minWidth: 0,
+    marginBottom: spacing.s4
   },
   footer: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    alignItems: 'center',
-    borderTopWidth: 1,
-    borderTopColor: '#F1F5F9',
-    paddingTop: 10
+    alignItems: 'center'
   },
   metaItem: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4
-  },
-  metaLabel: {
-    fontSize: 12,
-    color: colors.textMuted
-  },
-  metaValue: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: colors.textPrimary
+    flexShrink: 1,
+    gap: spacing.s4
   },
   saveBtn: {
-    minWidth: controls.minTouchTarget,
-    minHeight: controls.minTouchTarget,
-    paddingHorizontal: spacing.sm,
+    flexDirection: 'row',
+    alignItems: 'center',
     justifyContent: 'center',
-    alignItems: 'center'
+    gap: spacing.s4,
+    flexShrink: 0,
+    minWidth: sizes.minTouchTarget,
+    minHeight: sizes.minTouchTarget,
+    paddingHorizontal: spacing.s12,
+    borderRadius: radius.sm
   },
-  saveIcon: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: colors.slateDark
+  saveBtnActive: {
+    backgroundColor: colors.warningSurface
   },
-  saveIconActive: {
-    color: '#D97706',
-    fontWeight: '700'
+  saveBtnPressed: {
+    opacity: 0.75
   }
 });
-

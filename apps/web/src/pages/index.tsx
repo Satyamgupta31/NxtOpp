@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { ApiClient } from '../lib/api';
-import { DiscoveryPostDto } from '@nxtopp/shared';
+import { DiscoveryPostDto, RecommendedOpportunityDto } from '@nxtopp/shared';
 import { DiscoveryCard } from '../components/common/DiscoveryCard';
 import {
   Compass,
@@ -16,23 +16,33 @@ import {
   Award
 } from 'lucide-react';
 import { useRouter } from 'next/router';
+import { useAuth } from '../lib/auth-context';
 
 export default function HomePage() {
   const router = useRouter();
+  const { user, isLoading: authLoading, refreshUser } = useAuth();
   const [featured, setFeatured] = useState<DiscoveryPostDto[]>([]);
   const [recent, setRecent] = useState<DiscoveryPostDto[]>([]);
+  const [recommendations, setRecommendations] = useState<RecommendedOpportunityDto[]>([]);
+  const [isPersonalized, setIsPersonalized] = useState(false);
   const [categories, setCategories] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
 
   useEffect(() => {
+    if (authLoading) return;
+
+    let cancelled = false;
     async function loadData() {
+      setLoading(true);
       try {
-        const [postsRes, catRes] = await Promise.all([
+        const [postsRes, catRes, recommendationsRes] = await Promise.all([
           ApiClient.getPosts({ limit: 12 }),
-          ApiClient.getCategories()
+          ApiClient.getCategories(),
+          user ? ApiClient.getRecommendations({ limit: 6 }) : Promise.resolve(null)
         ]);
 
+        if (cancelled) return;
         if (postsRes.success && postsRes.data) {
           const posts = postsRes.data;
           setFeatured(posts.filter((p: any) => p.isFeatured));
@@ -41,14 +51,26 @@ export default function HomePage() {
         if (catRes.success && catRes.data) {
           setCategories(catRes.data);
         }
+        if (recommendationsRes?.success) {
+          setRecommendations(recommendationsRes.data || []);
+          setIsPersonalized(Boolean(recommendationsRes.meta?.isPersonalized));
+        } else {
+          setRecommendations([]);
+          setIsPersonalized(false);
+          const authError = recommendationsRes?.error?.code;
+          if (authError && ['UNAUTHORIZED', 'INVALID_SESSION', 'USER_NOT_FOUND', 'ACCOUNT_SUSPENDED'].includes(authError)) {
+            await refreshUser();
+          }
+        }
       } catch (e) {
         console.error('Failed to load home data:', e);
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
     }
     loadData();
-  }, []);
+    return () => { cancelled = true; };
+  }, [authLoading, user?.id, user?.updatedAt, refreshUser]);
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -67,15 +89,19 @@ export default function HomePage() {
           <div className="max-w-3xl space-y-6">
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-teal-500/10 border border-teal-500/30 text-teal-300 text-xs font-semibold">
               <ShieldCheck className="w-4 h-4 text-teal-400" />
-              <span>Campus Ambassador Verified Discoveries</span>
+              <span>{user ? 'Your opportunities, all in one place' : 'Campus Ambassador Verified Discoveries'}</span>
             </div>
 
             <h1 className="text-4xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight leading-tight">
-              Discover opportunities that define your <span className="text-teal-400">career path</span>.
+              {user ? <>Welcome back, {user.name.split(' ')[0]}. <span className="text-teal-400">What’s next?</span></> : <>Discover opportunities that define your <span className="text-teal-400">career path</span>.</>}
             </h1>
 
             <p className="text-lg text-slate-300 max-w-2xl leading-relaxed">
-              No more searching through cluttered WhatsApp groups. Explore peer-curated, ambassador-verified hackathons, research fellowships, grants, competitions, and internships.
+              {user?.profile?.institution?.name || user?.profile?.degree || user?.profile?.department
+                ? [user.profile.institution?.name, user.profile.degree, user.profile.department].filter(Boolean).join(' · ')
+                : user
+                  ? 'Your saved opportunities, profile and personalized discoveries are ready whenever you are.'
+                  : 'No more searching through cluttered WhatsApp groups. Explore peer-curated, ambassador-verified hackathons, research fellowships, grants, competitions, and internships.'}
             </p>
 
             {/* Hero Search Box */}
@@ -146,6 +172,54 @@ export default function HomePage() {
         </section>
 
         {/* Featured Discoveries */}
+        {user && (
+          <section className="space-y-6">
+            <div className="flex items-end justify-between gap-4">
+              <div>
+                <div className="flex items-center gap-2">
+                  <Sparkles className="h-5 w-5 text-amber-500" />
+                  <h2 className="text-2xl font-bold tracking-tight text-slate-900">
+                    {isPersonalized ? 'Picked for you' : 'Recommended opportunities'}
+                  </h2>
+                </div>
+                <p className="mt-1 text-sm text-slate-500">
+                  {isPersonalized
+                    ? 'Matched to your saved academic profile and interests.'
+                    : 'Complete your profile to get recommendations tailored to you.'}
+                </p>
+              </div>
+              {!user.profile?.skills?.length && !user.profile?.interests?.length && (
+                <Link href="/profile" className="hidden shrink-0 text-sm font-semibold text-teal-700 hover:text-teal-800 sm:inline-flex">
+                  Complete profile <ArrowRight className="ml-1 h-4 w-4" />
+                </Link>
+              )}
+            </div>
+            {loading ? (
+              <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
+                {[1, 2, 3].map((i) => <div key={i} className="h-64 animate-pulse rounded-2xl border border-slate-200 bg-slate-100" />)}
+              </div>
+            ) : recommendations.length ? (
+              <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
+                {recommendations.map((recommendation) => (
+                  <div key={recommendation.post.id}>
+                    <div className="mb-2 flex min-h-6 items-center gap-1.5 text-xs font-medium text-teal-800">
+                      <Sparkles className="h-3.5 w-3.5 shrink-0" />
+                      <span className="line-clamp-1">{recommendation.matchReasons?.[0]?.reason || (recommendation.isPersonalized ? 'A match for your profile' : 'Popular opportunity')}</span>
+                    </div>
+                    <DiscoveryCard post={recommendation.post} />
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-10 text-center">
+                <p className="font-semibold text-slate-800">No recommendations yet</p>
+                <p className="mt-1 text-sm text-slate-500">Explore current opportunities or update your profile to improve your matches.</p>
+                <Link href="/explore" className="mt-4 inline-flex items-center gap-2 text-sm font-bold text-teal-700">Explore opportunities <ArrowRight className="h-4 w-4" /></Link>
+              </div>
+            )}
+          </section>
+        )}
+
         {featured.length > 0 && (
           <section className="space-y-6">
             <div className="flex items-center justify-between">

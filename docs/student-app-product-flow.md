@@ -214,11 +214,26 @@ Required behavior:
 
 The app must not display a server error that prevents local logout.
 
-### 4.3 First-time entry into Home
+### 4.3 First-time entry, onboarding & profile personalization
 
-After successful login, registration, or restored session, land on Home. No separate onboarding carousel is required. The first screen should explain the product through its feed, search affordance, category chips, and verified-discovery language.
+First-time authenticated students with an incomplete academic profile are automatically routed to the **Profile Setup (Onboarding)** journey. Returning students with a completed profile land directly on **Home**.
 
-If the feed is empty, show a useful empty state with Explore as the primary next action. If the feed fails, show Retry and preserve the shell so the user can move to another tab.
+#### 1. Setup Status Detection & Routing
+- Evaluated from persisted server-side data via `isProfileSetupComplete(user)`.
+- Incomplete profile: newly registered student where `degree == null`, `department == null`, and `skills` is empty.
+- Completed profile: student has supplied their academic identity (`degree` or `department`) and selected skills/interests.
+- If a student exits midway, an encrypted local draft in Keychain storage (`org.nxtopp.student.onboarding-draft.${userId}`) preserves all inputs and resumes on the exact step on next launch.
+- On completion, `MobileApi.updateProfile` (`PATCH /api/v1/me`) persists the profile, clears the draft, updates the active user in `AuthContext`, and transitions to the Student Shell on Home.
+- Never flashes Login while session restoration or profile status is resolving.
+
+#### 2. The 7-Step Setup Journey
+1. **Welcome & Roadmap**: Greets student by name, highlights personalized discovery value, and provides a clear 3-minute roadmap.
+2. **Academic Identity**: Autocompletes verified institutions from `GET /api/v1/institutions` (with custom fallback), collects degree program, department/major, study stage/year, optional semester, graduation year, and city/location.
+3. **Skills & Capabilities**: Multi-select chips across 9 curated domains (Programming, AI/ML, Research, Design, Business, Finance, Hardware, Leadership, Science) with live search and custom skill entry.
+4. **Interests & Career Goals**: Multi-select opportunity types (Internships, Research, Hackathons, Scholarships, etc.) and career focus areas (Software Engineering, AI/ML, Academic Research, Product Design, etc.).
+5. **Discovery Preferences**: Preferred participation modes (Online/Remote, In-Person, Hybrid) and geographical mobility preferences.
+6. **Learning Goals & Bio**: Goal tags (e.g. "Publish first research paper", "Win a hackathon") and a short student bio (up to 500 characters).
+7. **Review & Confirmation**: Structured summary cards with section Edit links, duplicate-submit guard with progress indicator, and single-flight `PATCH /api/v1/me` save.
 
 ### 4.4 Home feed and categories
 
@@ -269,17 +284,19 @@ Supported query fields from the shared/backend contract:
 | `location` | string | Location filter supported by backend schema/service |
 | `verifiedOnly` | boolean | Defaults true in query schema |
 
-Current UI implements search, type filters, category route input, loading, result count, detail navigation, and a no-results message. It requests `limit: 20` but has no pagination control or infinite scroll. It does not expose mode or location filters, although the backend supports them. It has no retry error state.
-
-Required behavior:
-
-1. Entering search and pressing Search submits page 1.
-2. Selecting a filter resets page to 1 and reloads.
-3. Pagination uses either “Load more” or `onEndReached`; it must append only confirmed results and stop at `totalPages`.
-4. Reset clears search, type, category, mode, location, and page, then reloads page 1.
-5. A pending request disables only the relevant trigger or shows a footer loader.
-6. Empty results explain that no approved opportunities match and provide Reset filters.
-7. Request failure preserves the previous results when available and provides Retry.
+Verified implementation:
+- Search input with clear button (✕) and submit-to-search interaction.
+- Opportunity type filter pills (Fellowships, Hackathons, Research, Internships, Workshops, Conferences, Scholarships).
+- Mode filter pills (Online, In-Person, Hybrid) using `PostMode` contract.
+- Category route input and active category chip with one-tap removal.
+- Reliable pagination starting at page 1 using backend metadata (`meta.totalPages`, `meta.total`).
+- Load More action appending unique opportunities with duplicate ID deduplication.
+- Footer loading indicator, end-of-results indicator, and pagination error state with Retry action.
+- Pull-to-refresh reloading page 1 and replacing the existing result set.
+- Reset All Filters action clearing search, type, mode, and category, and fetching the unfiltered page 1.
+- Initial load failure view with Retry action preserving current query state.
+- Query identity ref protecting against out-of-order/stale responses.
+- Real-time cross-screen bookmark state synchronization via `SavedEvents`.
 
 ### 4.6 Opportunity details
 
@@ -336,15 +353,15 @@ Entry point: Saved tab and Explore from the empty-state action.
 
 API: `GET /api/v1/me/saved`, authenticated. The backend returns an array of `{ savedAt, post }`, with `post.isSaved: true`.
 
-Required content:
-
-- saved opportunity cards
-- save/remove action with confirmed state
-- pull-to-refresh
-- empty state with Explore CTA
-- error state with Retry
-
-Current implementation has loading, pull-to-refresh, cards, unsave, and an empty state. It does not surface API-level errors and removes a card locally regardless of whether the unsave response succeeded. These are implementation gaps.
+Verified implementation:
+- Loads server-confirmed saved opportunities from `GET /api/v1/me/saved`.
+- Server-confirmed unsaving: only removes card from the visible list after confirmed success.
+- In-flight pending lock (`pendingUnsaveIds`) preventing duplicate taps and displaying a local removal spinner.
+- Error handling on failed unsave: card remains visible with state preserved, alerting user with actionable message.
+- Initial loading error state with Retry action (does not silently display an empty state on failure).
+- Pull-to-refresh with `RefreshControl` updating server state without clearing valid content on network errors.
+- Real-time cross-screen synchronization via `SavedEvents` across Explore, Saved, Home, and Opportunity Detail.
+- Empty state with direct "Explore Discoveries" CTA button navigating to Explore.
 
 ### 4.8 Contribution
 
@@ -430,26 +447,20 @@ Purpose: give the student control over identity, profile context, contributions,
 
 Entry: Profile tab.
 
-Current view: `GET /api/v1/me` returns user and profile data, including institution, degree, department, academic year, location, skills, interests, career interests, bio, and avatar URL. The mobile screen currently displays name, email, role, degree, department, and skills, and provides logout.
-
-Profile update API: `PATCH /api/v1/me`, authenticated, using `updateProfileSchema`:
-
-- `institutionId` UUID or null
-- `degree`, `department`, `academicYear`, `location`
-- `skills`, `interests`, `careerInterests` string arrays
-- `bio` max 500 characters
-- `avatarUrl` valid URL or null
-
-Required future profile behavior:
-
-- Edit button opens a form for supported fields.
-- Save uses one guarded PATCH request.
-- Success updates the displayed profile from the returned `UserDto`.
-- Validation and network errors preserve edits.
-- Profile links to My Contributions.
-- Logout is always available and locally effective even if server logout fails.
-
-Current limitation: profile editing is not implemented. Do not treat the populated edit-related state variables in the current screen as a working edit feature.
+Verified behavior:
+- Displays full student identity header (name, avatar initial, email, role badge, campus verification badge).
+- Dedicated Academic Credentials card showing college/institution, degree, department/major, year/stage, and campus location.
+- Skills card rendering interactive pills for all user skills.
+- Interests & Career Focus card showing selected opportunity types and career directions.
+- About Me / Elevator pitch card displaying the student's bio/statement.
+- Edit Profile button opens an interactive modal allowing students to update name, institution, degree, department, year, location, skills, and bio.
+- Profile update API: `PATCH /api/v1/me`, authenticated, validated against `updateProfileSchema` (with optional `name`).
+- Save uses a guarded single-flight PATCH request with pre-submit schema validation and inline error handling. On error, edits are preserved in the form.
+- Confirmed success updates both local state and the `AuthContext` user without logging out.
+- Profile links directly to My Contributions, navigating to `Contributions` and returning to `Profile` on back.
+- Pull-to-refresh with `RefreshControl` allows students to reload their profile from the server.
+- Initial load connection failure displays dedicated error view with Retry action.
+- Logout is guarded against repeated double taps, effective immediately locally to clear credentials and in-memory state, and attempts server revocation.
 
 ### 4.12 Linked accounts and authentication settings
 

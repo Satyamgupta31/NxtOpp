@@ -6,9 +6,62 @@ import {
   DuplicateCheckResult,
   UpdateSuggestionDto,
   ReportDto,
+  ReportSummaryDto,
+  AdminReportDetailDto,
   NotificationDto,
-  AuditLogDto
+  AuditLogDto,
+  PaginatedResponse,
+  RecommendationFeedResponse,
+  RecommendedOpportunityDto,
+  RoleDto,
+  EffectivePermissionsDto,
+  StaffInvitationDto,
+  StaffMemberDto,
+  CreateRoleInput,
+  UpdateRoleInput,
+  InviteStaffInput,
+  AssignStaffRolesInput,
+  GrantUserPermissionInput,
+  AcceptInvitationInput,
+  PermissionDefinition,
+  OpportunitySummaryDto,
+  CreateAdminPostInput,
+  UpdateAdminPostInput,
+  OverridePostStatusInput,
+  QueryAdminPostsInput,
+  PreviewAnnouncementInput,
+  SendAnnouncementInput,
+  AnnouncementPreviewDto,
+  AnnouncementDeliveryResultDto,
+  AnnouncementHistoryItemDto,
+  UserSummaryDto,
+  AdminUserDetailDto,
+  UserDependencyCheckDto,
+  CreateAdminUserInput,
+  AdminUpdateUserProfileInput,
+  DeleteUserInput
 } from '@nxtopp/shared';
+
+type AdminPaginatedResponse<T> = Omit<PaginatedResponse<T>, 'meta'> & {
+  meta?: { page?: number; limit?: number; total?: number; totalPages?: number };
+};
+
+export interface AdminUserDto extends UserDto {
+  institution?: string | null;
+  degree?: string | null;
+  isSuperAdmin?: boolean;
+  emailVerifiedAt?: string | null;
+  roles?: { id: string; name: string; displayName: string }[];
+  counts: { submissions: number; verifications: number; savedPosts: number; reports?: number };
+}
+
+export type AdminPostDto = DiscoveryPostDto & {
+  submittedBy?: Pick<UserDto, 'id' | 'name' | 'email'>;
+  verification?: unknown;
+};
+
+export type AdminReportDto = ReportDto;
+export type { ReportSummaryDto, AdminReportDetailDto };
 
 const apiOrigin =
   process.env.NXTOPP_API_ORIGIN ||
@@ -61,7 +114,7 @@ export class ApiClient {
         credentials: 'same-origin'
       });
 
-      const data = await response.json();
+      const data: any = await response.json();
 
       if (response.status === 401 && !retried && !path.startsWith('/auth/')) {
         // Stale token check: if another concurrent request already refreshed the token
@@ -218,6 +271,17 @@ export class ApiClient {
     return this.request(`/posts${queryString ? '?' + queryString : ''}`);
   }
 
+  static async getRecommendations(params: { page?: number; limit?: number } = {}): Promise<
+    ApiResponse<RecommendedOpportunityDto[]> & { meta?: RecommendationFeedResponse['meta'] }
+  > {
+    const query = new URLSearchParams();
+    if (params.page) query.append('page', String(params.page));
+    if (params.limit) query.append('limit', String(params.limit));
+    return this.request<RecommendedOpportunityDto[]>(
+      `/posts/recommendations${query.toString() ? `?${query.toString()}` : ''}`
+    ) as Promise<ApiResponse<RecommendedOpportunityDto[]> & { meta?: RecommendationFeedResponse['meta'] }>;
+  }
+
   static async getPostById(id: string): Promise<ApiResponse<DiscoveryPostDto>> {
     return this.request(`/posts/${id}`);
   }
@@ -319,15 +383,43 @@ export class ApiClient {
     return this.request('/admin/dashboard-stats');
   }
 
-  static async getAdminUsers(params: Record<string, any> = {}): Promise<ApiResponse<any[]>> {
-    const query = new URLSearchParams(params).toString();
-    return this.request(`/admin/users${query ? '?' + query : ''}`);
+  static async getAdminUsersSummary(): Promise<ApiResponse<UserSummaryDto>> {
+    return this.request('/admin/users/summary');
   }
 
-  static async updateAdminUserStatus(id: string, status: string): Promise<ApiResponse<any>> {
+  static async getAdminUsers(params: Record<string, any> = {}): Promise<AdminPaginatedResponse<AdminUserDto>> {
+    const query = new URLSearchParams();
+    Object.entries(params).forEach(([k, v]) => {
+      if (v !== undefined && v !== null && v !== '') {
+        query.append(k, String(v));
+      }
+    });
+    const queryString = query.toString();
+    return this.request(`/admin/users${queryString ? '?' + queryString : ''}`);
+  }
+
+  static async getAdminUserById(id: string): Promise<ApiResponse<AdminUserDetailDto>> {
+    return this.request(`/admin/users/${id}`);
+  }
+
+  static async createAdminUser(payload: CreateAdminUserInput): Promise<ApiResponse<any>> {
+    return this.request('/admin/users', {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    });
+  }
+
+  static async updateAdminUserProfile(id: string, payload: AdminUpdateUserProfileInput): Promise<ApiResponse<any>> {
+    return this.request(`/admin/users/${id}/profile`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload)
+    });
+  }
+
+  static async updateAdminUserStatus(id: string, status: string, reason?: string): Promise<ApiResponse<any>> {
     return this.request(`/admin/users/${id}/status`, {
       method: 'PATCH',
-      body: JSON.stringify({ status })
+      body: JSON.stringify({ status, reason })
     });
   }
 
@@ -335,6 +427,17 @@ export class ApiClient {
     return this.request(`/admin/users/${id}/role`, {
       method: 'PATCH',
       body: JSON.stringify({ role })
+    });
+  }
+
+  static async checkAdminUserDependencies(id: string): Promise<ApiResponse<UserDependencyCheckDto>> {
+    return this.request(`/admin/users/${id}/dependencies`);
+  }
+
+  static async deleteOrDeactivateAdminUser(id: string, payload: DeleteUserInput): Promise<ApiResponse<any>> {
+    return this.request(`/admin/users/${id}`, {
+      method: 'DELETE',
+      body: JSON.stringify(payload)
     });
   }
 
@@ -350,6 +453,29 @@ export class ApiClient {
     return this.request(`/admin/ambassadors/${id}/revoke`, { method: 'POST' });
   }
 
+  // --- Admin Opportunities API ---
+  static async getAdminPostsSummary(): Promise<ApiResponse<OpportunitySummaryDto>> {
+    return this.request('/admin/posts/summary');
+  }
+
+  static async getAdminPostById(id: string): Promise<ApiResponse<any>> {
+    return this.request(`/admin/posts/${id}`);
+  }
+
+  static async createAdminPost(payload: CreateAdminPostInput): Promise<ApiResponse<any>> {
+    return this.request('/admin/posts', {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    });
+  }
+
+  static async updateAdminPost(id: string, payload: UpdateAdminPostInput): Promise<ApiResponse<any>> {
+    return this.request(`/admin/posts/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload)
+    });
+  }
+
   static async overrideAdminPostStatus(id: string, payload: any): Promise<ApiResponse<any>> {
     return this.request(`/admin/posts/${id}/status`, {
       method: 'PATCH',
@@ -357,9 +483,44 @@ export class ApiClient {
     });
   }
 
-  static async getAdminAuditLogs(params: Record<string, any> = {}): Promise<ApiResponse<AuditLogDto[]>> {
+  static async deleteAdminPost(id: string): Promise<ApiResponse<any>> {
+    return this.request(`/admin/posts/${id}`, {
+      method: 'DELETE'
+    });
+  }
+
+  static async getAdminAuditLogs(params: Record<string, any> = {}): Promise<AdminPaginatedResponse<AuditLogDto>> {
     const query = new URLSearchParams(params).toString();
     return this.request(`/admin/audit-logs${query ? '?' + query : ''}`);
+  }
+
+  static async getAdminReports(params: Record<string, any> = {}): Promise<AdminPaginatedResponse<AdminReportDto>> {
+    const query = new URLSearchParams();
+    Object.entries(params).forEach(([k, v]) => {
+      if (v !== undefined && v !== null && v !== '') {
+        query.append(k, String(v));
+      }
+    });
+    const queryString = query.toString();
+    return this.request(`/admin/reports${queryString ? '?' + queryString : ''}`);
+  }
+
+  static async getAdminReportsSummary(): Promise<ApiResponse<ReportSummaryDto>> {
+    return this.request('/admin/reports/summary');
+  }
+
+  static async getAdminReportById(id: string): Promise<ApiResponse<AdminReportDetailDto>> {
+    return this.request(`/admin/reports/${id}`);
+  }
+
+  static async updateAdminReportStatus(
+    id: string,
+    payload: { status: string; notes?: string; actionTaken?: string; overridePostStatus?: string; expectedStatus?: string }
+  ): Promise<ApiResponse<AdminReportDto>> {
+    return this.request(`/admin/reports/${id}/status`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload)
+    });
   }
 
   static async resolveAdminReport(id: string, payload: any): Promise<ApiResponse<any>> {
@@ -370,8 +531,21 @@ export class ApiClient {
   }
 
   // --- Notifications API ---
-  static async getNotifications(): Promise<ApiResponse<NotificationDto[]>> {
-    return this.request('/notifications');
+  static async getUnreadNotificationCount(): Promise<ApiResponse<{ unreadCount: number }>> {
+    return this.request('/notifications/unread-count');
+  }
+
+  static async getNotifications(params?: {
+    page?: number;
+    limit?: number;
+    unreadOnly?: boolean;
+  }): Promise<ApiResponse<NotificationDto[]>> {
+    const query = new URLSearchParams();
+    if (params?.page) query.append('page', params.page.toString());
+    if (params?.limit) query.append('limit', params.limit.toString());
+    if (params?.unreadOnly !== undefined) query.append('unreadOnly', params.unreadOnly.toString());
+    const queryString = query.toString();
+    return this.request(`/notifications${queryString ? '?' + queryString : ''}`);
   }
 
   static async markNotificationRead(id: string): Promise<ApiResponse<any>> {
@@ -380,6 +554,10 @@ export class ApiClient {
 
   static async markAllNotificationsRead(): Promise<ApiResponse<any>> {
     return this.request('/notifications/mark-all-read', { method: 'POST' });
+  }
+
+  static async deleteNotification(id: string): Promise<ApiResponse<any>> {
+    return this.request(`/notifications/${id}`, { method: 'DELETE' });
   }
 
   // --- Categories & Institutions API ---
@@ -391,8 +569,140 @@ export class ApiClient {
     return this.request('/institutions');
   }
 
+  // --- RBAC & Staff Management API ---
+  static async getMyPermissions(): Promise<ApiResponse<EffectivePermissionsDto>> {
+    return this.request('/admin/me/permissions');
+  }
+
+  static async getPermissionCatalog(): Promise<ApiResponse<PermissionDefinition[]>> {
+    return this.request('/admin/permissions');
+  }
+
+  static async getRoles(): Promise<ApiResponse<RoleDto[]>> {
+    return this.request('/admin/roles');
+  }
+
+  static async getRoleById(id: string): Promise<ApiResponse<RoleDto>> {
+    return this.request(`/admin/roles/${id}`);
+  }
+
+  static async createRole(data: CreateRoleInput): Promise<ApiResponse<RoleDto>> {
+    return this.request('/admin/roles', {
+      method: 'POST',
+      body: JSON.stringify(data)
+    });
+  }
+
+  static async updateRole(id: string, data: UpdateRoleInput): Promise<ApiResponse<RoleDto>> {
+    return this.request(`/admin/roles/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(data)
+    });
+  }
+
+  static async deleteRole(id: string): Promise<ApiResponse<{ id: string; name: string }>> {
+    return this.request(`/admin/roles/${id}`, {
+      method: 'DELETE'
+    });
+  }
+
+  static async getStaffMembers(): Promise<ApiResponse<StaffMemberDto[]>> {
+    return this.request('/admin/staff');
+  }
+
+  static async getStaffMemberById(userId: string): Promise<ApiResponse<any>> {
+    return this.request(`/admin/staff/${userId}`);
+  }
+
+  static async getStaffInvitations(): Promise<ApiResponse<StaffInvitationDto[]>> {
+    return this.request('/admin/staff/invitations');
+  }
+
+  static async inviteStaff(data: InviteStaffInput): Promise<ApiResponse<{ invitation: StaffInvitationDto; token?: string; deliveryStatus: string }>> {
+    return this.request('/admin/staff/invite', {
+      method: 'POST',
+      body: JSON.stringify(data)
+    });
+  }
+
+  static async revokeStaffInvitation(id: string): Promise<ApiResponse<any>> {
+    return this.request(`/admin/staff/invitations/${id}/revoke`, {
+      method: 'POST'
+    });
+  }
+
+  static async assignStaffRoles(userId: string, data: AssignStaffRolesInput): Promise<ApiResponse<any>> {
+    return this.request(`/admin/staff/${userId}/roles`, {
+      method: 'POST',
+      body: JSON.stringify(data)
+    });
+  }
+
+  static async grantUserPermission(userId: string, data: GrantUserPermissionInput): Promise<ApiResponse<any>> {
+    return this.request(`/admin/staff/${userId}/permissions`, {
+      method: 'POST',
+      body: JSON.stringify(data)
+    });
+  }
+
+  static async revokeUserPermission(userId: string, permissionId: string): Promise<ApiResponse<any>> {
+    return this.request(`/admin/staff/${userId}/permissions/${encodeURIComponent(permissionId)}`, {
+      method: 'DELETE'
+    });
+  }
+
+  // --- Admin Announcements & Email Communication ---
+  static async getAdminEmailConfigStatus(): Promise<ApiResponse<{
+    configured: boolean;
+    deliveryEnabled: boolean;
+    host: string;
+    port: number;
+    secure: boolean;
+    from: string | null;
+    hasCredentials: boolean;
+  }>> {
+    return this.request('/admin/announcements/config');
+  }
+
+  static async previewAdminAnnouncement(payload: PreviewAnnouncementInput): Promise<ApiResponse<AnnouncementPreviewDto>> {
+    return this.request('/admin/announcements/preview', {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    });
+  }
+
+  static async sendAdminAnnouncement(payload: SendAnnouncementInput): Promise<ApiResponse<AnnouncementDeliveryResultDto>> {
+    return this.request('/admin/announcements/send', {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    });
+  }
+
+  static async getAdminAnnouncementsHistory(page = 1, limit = 20): Promise<AdminPaginatedResponse<AnnouncementHistoryItemDto>> {
+    return this.request(`/admin/announcements?page=${page}&limit=${limit}`);
+  }
+
+  static async getAdminAnnouncementDetails(id: string): Promise<ApiResponse<any>> {
+    return this.request(`/admin/announcements/${id}`);
+  }
+
+  // --- Public Invitation Verification & Acceptance ---
+  static async verifyInvitation(token: string): Promise<ApiResponse<{ valid: boolean; email: string; inviterName: string; roles: any[]; expiresAt: string }>> {
+    return this.request(`/auth/invitations/verify?token=${encodeURIComponent(token)}`);
+  }
+
+  static async acceptInvitation(data: AcceptInvitationInput): Promise<ApiResponse<AuthResponse>> {
+    return this.request('/auth/invitations/accept', {
+      method: 'POST',
+      body: JSON.stringify(data)
+    });
+  }
+
   // --- Aliases for compatibility ---
-  static getAdminPosts = (params: any = {}) => ApiClient.request(`/admin/posts?${new URLSearchParams(params).toString()}`);
+  static async getAdminPosts(params: Record<string, any> = {}): Promise<AdminPaginatedResponse<AdminPostDto>> {
+    const query = new URLSearchParams(params).toString();
+    return ApiClient.request(`/admin/posts${query ? '?' + query : ''}`);
+  }
   static getAuditLogs = (params: any = {}) => ApiClient.getAdminAuditLogs(params);
   static updateUserStatus = (id: string, status: string) => ApiClient.updateAdminUserStatus(id, status);
   static approveAmbassador = (id: string) => ApiClient.approveAmbassadorAdmin(id);

@@ -18,6 +18,7 @@ model User {
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
+  isSuperAdmin      Boolean               @default(false)
   profile           Profile?
   submissions       DiscoveryPost[]
   verifications     Verification[]
@@ -33,6 +34,13 @@ model User {
   authChallenges    AuthChallenge[]
   authIdentities    AuthIdentity[]
   oauthStates       OAuthState[]
+  roleAssignments   UserRoleAssignment[]  @relation("UserRoleAssignments")
+  assignedRoles     UserRoleAssignment[]  @relation("AssignedRolesBy")
+  directPermissions UserPermissionGrant[]  @relation("UserPermissionGrants")
+  grantedPermissions UserPermissionGrant[] @relation("GrantedPermissionsBy")
+  sentStaffInvitations StaffInvitation[]  @relation("SentStaffInvitations")
+  acceptedStaffInvitations StaffInvitation[] @relation("AcceptedStaffInvitations")
+  revokedStaffInvitations StaffInvitation[] @relation("RevokedStaffInvitations")
 }
 
 model AuthSession {
@@ -271,4 +279,96 @@ model AuditLog {
   @@index([action])
   @@index([entityType, entityId])
 }
+
+model Role {
+  id          String   @id @default(uuid())
+  name        String   @unique
+  displayName String
+  description String?
+  isSystem    Boolean  @default(false)
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  permissions     RolePermission[]
+  userAssignments UserRoleAssignment[]
+  invitations     StaffInvitationRole[]
+}
+
+model RolePermission {
+  id           String   @id @default(uuid())
+  roleId       String
+  role         Role     @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permissionId String
+  createdAt    DateTime @default(now())
+
+  @@unique([roleId, permissionId])
+  @@index([permissionId])
+}
+
+model UserRoleAssignment {
+  id           String   @id @default(uuid())
+  userId       String
+  user         User     @relation("UserRoleAssignments", fields: [userId], references: [id], onDelete: Cascade)
+  roleId       String
+  role         Role     @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  assignedById String?
+  assignedBy   User?    @relation("AssignedRolesBy", fields: [assignedById], references: [id], onDelete: SetNull)
+  createdAt    DateTime @default(now())
+
+  @@unique([userId, roleId])
+  @@index([userId])
+  @@index([roleId])
+}
+
+model UserPermissionGrant {
+  id           String   @id @default(uuid())
+  userId       String
+  user         User     @relation("UserPermissionGrants", fields: [userId], references: [id], onDelete: Cascade)
+  permissionId String
+  grantedById  String?
+  grantedBy    User?    @relation("GrantedPermissionsBy", fields: [grantedById], references: [id], onDelete: SetNull)
+  reason       String?
+  createdAt    DateTime @default(now())
+
+  @@unique([userId, permissionId])
+  @@index([userId])
+  @@index([permissionId])
+}
+
+model StaffInvitation {
+  id             String    @id @default(uuid())
+  email          String
+  tokenHash      String    @unique
+  invitedById    String
+  invitedBy      User      @relation("SentStaffInvitations", fields: [invitedById], references: [id], onDelete: Cascade)
+  status         String    @default("PENDING") // PENDING, ACCEPTED, REVOKED, EXPIRED
+  expiresAt      DateTime
+  acceptedAt     DateTime?
+  acceptedUserId String?
+  acceptedUser   User?     @relation("AcceptedStaffInvitations", fields: [acceptedUserId], references: [id], onDelete: SetNull)
+  revokedAt      DateTime?
+  revokedById    String?
+  revokedBy      User?     @relation("RevokedStaffInvitations", fields: [revokedById], references: [id], onDelete: SetNull)
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  roles StaffInvitationRole[]
+
+  @@index([email, status])
+  @@index([tokenHash])
+  @@index([expiresAt])
+}
+
+model StaffInvitationRole {
+  id           String          @id @default(uuid())
+  invitationId String
+  invitation   StaffInvitation @relation(fields: [invitationId], references: [id], onDelete: Cascade)
+  roleId       String
+  role         Role            @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  createdAt    DateTime        @default(now())
+
+  @@unique([invitationId, roleId])
+}
+
 

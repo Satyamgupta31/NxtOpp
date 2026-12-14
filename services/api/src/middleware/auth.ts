@@ -10,6 +10,7 @@ export interface AuthenticatedUser {
   name: string;
   role: UserRole;
   status: UserStatus;
+  isSuperAdmin?: boolean;
 }
 
 declare global {
@@ -40,7 +41,7 @@ export async function authenticate(req: Request, res: Response, next: NextFuncti
     const decoded = verifyAccessToken(token);
     const user = await prisma.user.findUnique({
       where: { id: decoded.userId },
-      select: { id: true, email: true, name: true, role: true, status: true }
+      select: { id: true, email: true, name: true, role: true, status: true, isSuperAdmin: true }
     });
 
     if (!user) {
@@ -81,7 +82,8 @@ export async function authenticate(req: Request, res: Response, next: NextFuncti
       email: user.email,
       name: user.name,
       role: user.role as UserRole,
-      status: user.status as UserStatus
+      status: user.status as UserStatus,
+      isSuperAdmin: Boolean(user.isSuperAdmin)
     };
 
     next();
@@ -107,7 +109,7 @@ export async function optionalAuthenticate(req: Request, _res: Response, next: N
     const decoded = verifyAccessToken(token);
     const user = await prisma.user.findUnique({
       where: { id: decoded.userId },
-      select: { id: true, email: true, name: true, role: true, status: true }
+      select: { id: true, email: true, name: true, role: true, status: true, isSuperAdmin: true }
     });
 
     if (user && user.status !== UserStatus.SUSPENDED && decoded.sessionId && (await SessionService.isActive(decoded.sessionId, user.id))) {
@@ -116,7 +118,8 @@ export async function optionalAuthenticate(req: Request, _res: Response, next: N
         email: user.email,
         name: user.name,
         role: user.role as UserRole,
-        status: user.status as UserStatus
+        status: user.status as UserStatus,
+        isSuperAdmin: Boolean(user.isSuperAdmin)
       };
     }
   } catch {

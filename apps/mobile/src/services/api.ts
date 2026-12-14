@@ -1,9 +1,20 @@
 import { Platform } from 'react-native';
-import { ApiResponse, CategoryDto, DiscoveryPostDto, PaginatedResponse, UserDto } from '@nxtopp/shared';
+import {
+  ApiResponse,
+  CategoryDto,
+  DiscoveryPostDto,
+  InstitutionDto,
+  NotificationDto,
+  NotificationUnreadCountDto,
+  PaginatedResponse,
+  RecommendationFeedResponse,
+  UserDto
+} from '@nxtopp/shared';
 import { clearStoredRefreshToken, storeRefreshToken } from './secureStorage';
+import { SavedEvents } from './savedEvents';
 
-// Android emulator routes host localhost to 10.0.2.2
-const BASE_URL = Platform.OS === 'android' ? 'http://10.0.2.2:4000/api/v1' : 'http://localhost:4000/api/v1';
+// Live Cloudflare tunnel forwarding to backend on port 4002
+const BASE_URL = 'https://footwear-symptoms-idol-nurses.trycloudflare.com/api/v1';
 
 let authToken: string | null = null;
 let refreshToken: string | null = null;
@@ -89,6 +100,7 @@ async function request<T>(endpoint: string, options: RequestInit = {}, retried =
   const token = authToken;
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
+    'ngrok-skip-browser-warning': 'true',
     ...(options.headers as Record<string, string>)
   };
 
@@ -146,7 +158,7 @@ export const MobileApi = {
   },
 
   register: async (credentials: { name: string; email: string; password: string; confirmPassword?: string }) => {
-    const res = await request<ApiResponse<{ challengeId: string; expiresAt: string; verificationRequired: boolean }>>('/auth/register', {
+    const res = await request<ApiResponse<{ challengeId?: string; expiresAt?: string; verificationRequired?: boolean; accessToken?: string; refreshToken?: string; user?: UserDto }>>('/auth/register', {
       method: 'POST',
       body: JSON.stringify(credentials)
     });
@@ -185,7 +197,19 @@ export const MobileApi = {
 
   getMe: () => request<ApiResponse<UserDto>>('/me'),
 
-  getPosts: (params: { page?: number; limit?: number; search?: string; type?: string; categoryId?: string; mode?: string } = {}) => {
+  getPosts: (params: {
+    page?: number;
+    limit?: number;
+    search?: string;
+    type?: string;
+    categoryId?: string;
+    mode?: string;
+    location?: string;
+    verifiedOnly?: boolean;
+    closingSoon?: boolean;
+    sortBy?: string;
+    sortOrder?: string;
+  } = {}) => {
     const query = new URLSearchParams();
     if (params.page) query.append('page', params.page.toString());
     if (params.limit) query.append('limit', params.limit.toString());
@@ -193,7 +217,19 @@ export const MobileApi = {
     if (params.type) query.append('type', params.type);
     if (params.categoryId) query.append('categoryId', params.categoryId);
     if (params.mode) query.append('mode', params.mode);
+    if (params.location) query.append('location', params.location);
+    if (params.verifiedOnly !== undefined) query.append('verifiedOnly', params.verifiedOnly.toString());
+    if (params.closingSoon) query.append('closingSoon', 'true');
+    if (params.sortBy) query.append('sortBy', params.sortBy);
+    if (params.sortOrder) query.append('sortOrder', params.sortOrder);
     return request<PaginatedResponse<DiscoveryPostDto>>(`/posts?${query.toString()}`);
+  },
+
+  getRecommendations: (params: { page?: number; limit?: number } = {}) => {
+    const query = new URLSearchParams();
+    if (params.page) query.append('page', params.page.toString());
+    if (params.limit) query.append('limit', params.limit.toString());
+    return request<RecommendationFeedResponse>(`/posts/recommendations?${query.toString()}`);
   },
 
   getPostById: (id: string) => request<ApiResponse<DiscoveryPostDto>>(`/posts/${id}`),
@@ -210,15 +246,25 @@ export const MobileApi = {
       body: JSON.stringify(payload)
     }),
 
-  savePost: (id: string) =>
-    request<ApiResponse<{ saved: boolean }>>(`/posts/${id}/save`, {
+  savePost: async (id: string) => {
+    const res = await request<ApiResponse<{ saved: boolean }>>(`/posts/${id}/save`, {
       method: 'POST'
-    }),
+    });
+    if (res.success) {
+      SavedEvents.emit(id, true);
+    }
+    return res;
+  },
 
-  unsavePost: (id: string) =>
-    request<ApiResponse<{ saved: boolean }>>(`/posts/${id}/save`, {
+  unsavePost: async (id: string) => {
+    const res = await request<ApiResponse<{ saved: boolean }>>(`/posts/${id}/save`, {
       method: 'DELETE'
-    }),
+    });
+    if (res.success) {
+      SavedEvents.emit(id, false);
+    }
+    return res;
+  },
 
   getSavedPosts: () => request<ApiResponse<Array<{ post: DiscoveryPostDto }>>>('/me/saved'),
 
@@ -236,5 +282,43 @@ export const MobileApi = {
       body: JSON.stringify(payload)
     }),
 
-  getCategories: () => request<ApiResponse<CategoryDto[]>>('/categories')
+  getCategories: () => request<ApiResponse<CategoryDto[]>>('/categories'),
+
+  getInstitutions: () => request<ApiResponse<InstitutionDto[]>>('/institutions'),
+
+  updateProfile: (payload: any) =>
+    request<ApiResponse<UserDto>>('/me', {
+      method: 'PATCH',
+      body: JSON.stringify(payload)
+    }),
+
+  // --- Notifications API ---
+  getNotifications: (params: { page?: number; limit?: number; unreadOnly?: boolean } = {}) => {
+    const query = new URLSearchParams();
+    if (params.page) query.append('page', params.page.toString());
+    if (params.limit) query.append('limit', params.limit.toString());
+    if (params.unreadOnly !== undefined) query.append('unreadOnly', params.unreadOnly.toString());
+    const queryString = query.toString();
+    return request<ApiResponse<NotificationDto[]> & { meta?: { page: number; limit: number; total: number; totalPages: number; unreadCount: number } }>(
+      `/notifications${queryString ? '?' + queryString : ''}`
+    );
+  },
+
+  getUnreadCount: () =>
+    request<ApiResponse<NotificationUnreadCountDto>>('/notifications/unread-count'),
+
+  markNotificationRead: (id: string) =>
+    request<ApiResponse<{ message: string; unreadCount: number }>>(`/notifications/${id}/read`, {
+      method: 'PATCH'
+    }),
+
+  markAllNotificationsRead: () =>
+    request<ApiResponse<{ message: string; unreadCount: number }>>('/notifications/mark-all-read', {
+      method: 'POST'
+    }),
+
+  deleteNotification: (id: string) =>
+    request<ApiResponse<{ message: string; unreadCount: number }>>(`/notifications/${id}`, {
+      method: 'DELETE'
+    })
 };
